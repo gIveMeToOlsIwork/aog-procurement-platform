@@ -1,0 +1,12 @@
+{
+  "name": "aog-logistics-platform",
+  "private": true,
+  "description": "AOG-first procurement & logistics platform for a HEMS operator (design + scaffold).",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

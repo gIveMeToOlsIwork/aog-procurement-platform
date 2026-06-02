@@ -1,0 +1,275 @@
+// AOG Procurement & Logistics Platform — data model.
+//
+// STATUS: design artifact. Models the domain in docs/ARCHITECTURE.md. Use SQLite
+// for local dev; switch `provider` to "postgresql" for real deployments.
+//
+// Aviation reality encoded here (see ARCHITECTURE.md §5): condition codes,
+// airworthiness certificates, serial/lot traceability, MEL linkage, and
+// first-class chain of custody on dispatch.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite" // dev default; use "postgresql" in production
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Org / people
+// ---------------------------------------------------------------------------
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  role      Role     @default(PROCUREMENT)
+  createdAt DateTime @default(now())
+
+  declaredEvents AogEvent[]      @relation("declaredBy")
+  approvedPOs    PurchaseOrder[] @relation("approvedBy")
+}
+
+enum Role {
+  ADMIN
+  PROCUREMENT
+  APPROVER
+  MAINTENANCE_LIAISON
+}
+
+// ---------------------------------------------------------------------------
+// Fleet & locations
+// ---------------------------------------------------------------------------
+
+model Base {
+  id        String   @id @default(cuid())
+  code      String   @unique // e.g. "KSEA-HEMS1"
+  name      String
+  lat       Float?
+  lng       Float?
+  isRural   Boolean  @default(false) // drives last-mile logistics difficulty
+  aircraft  Aircraft[]
+  stock     StockItem[]
+  aogEvents AogEvent[]
+  inbound   DispatchJob[] @relation("destinationBase")
+}
+
+model Aircraft {
+  id           String     @id @default(cuid())
+  tailNumber   String     @unique
+  type         String     // e.g. "Airbus H135"
+  base         Base       @relation(fields: [baseId], references: [id])
+  baseId       String
+  aogEvents    AogEvent[]
+}
+
+// ---------------------------------------------------------------------------
+// Parts, stock, suppliers
+// ---------------------------------------------------------------------------
+
+model Part {
+  id            String   @id @default(cuid())
+  partNumber    String   @unique
+  description   String
+  manufacturer  String
+  ataChapter    String?  // ATA 100 chapter, e.g. "29 - Hydraulics"
+  serialized    Boolean  @default(false) // serialized vs lot-tracked
+  shelfLifeDays Int?     // null = no shelf life
+
+  stockItems    StockItem[]
+  requisitions  Requisition[]
+}
+
+// A physical instance/lot of a part at a location, with airworthiness state.
+model StockItem {
+  id           String        @id @default(cuid())
+  part         Part          @relation(fields: [partId], references: [id])
+  partId       String
+  base         Base          @relation(fields: [baseId], references: [id])
+  baseId       String
+  quantity     Int           @default(1)
+  condition    ConditionCode @default(NEW)
+  serialNumber String?       // required when part.serialized
+  lotNumber    String?
+  expiresAt    DateTime?     // for shelf-life-limited parts
+  certType     CertType?     // airworthiness cert backing this item
+  certRef      String?       // cert document reference
+}
+
+enum ConditionCode {
+  NEW // factory new
+  SV  // serviceable
+  OH  // overhauled
+  AR  // as removed / repairable
+}
+
+enum CertType {
+  FAA_8130_3
+  EASA_FORM_1
+  OEM_COC // certificate of conformance
+}
+
+model Supplier {
+  id            String  @id @default(cuid())
+  name          String
+  kind          SupplierKind @default(DISTRIBUTOR)
+  reliability   Float   @default(0) // 0..1, feeds selection
+  leadTimeHours Int?    // typical
+  quotes        Quote[]
+  purchaseOrders PurchaseOrder[]
+}
+
+enum SupplierKind {
+  OEM
+  DISTRIBUTOR
+  BROKER
+}
+
+// ---------------------------------------------------------------------------
+// AOG event → requisition → quote → PO → receiving
+// ---------------------------------------------------------------------------
+
+model AogEvent {
+  id           String       @id @default(cuid())
+  aircraft     Aircraft     @relation(fields: [aircraftId], references: [id])
+  aircraftId   String
+  base         Base         @relation(fields: [baseId], references: [id])
+  baseId       String
+  declaredBy   User         @relation("declaredBy", fields: [declaredById], references: [id])
+  declaredById String
+  melReference String?      // Minimum Equipment List item driving the AOG
+  priority     Priority     @default(AOG)
+  status       AogStatus    @default(OPEN)
+  declaredAt   DateTime     @default(now())
+  resolvedAt   DateTime?
+  requisitions Requisition[]
+}
+
+enum Priority {
+  AOG      // grounded, life-safety critical
+  CRITICAL // grounded soon
+  ROUTINE
+}
+
+enum AogStatus {
+  OPEN
+  SOURCING
+  IN_TRANSIT
+  PART_RECEIVED
+  RESOLVED
+  CANCELLED
+}
+
+model Requisition {
+  id         String       @id @default(cuid())
+  aogEvent   AogEvent?    @relation(fields: [aogEventId], references: [id])
+  aogEventId String?      // null = routine (non-AOG) requisition
+  part       Part         @relation(fields: [partId], references: [id])
+  partId     String
+  quantity   Int          @default(1)
+  status     ReqStatus    @default(OPEN)
+  createdAt  DateTime     @default(now())
+  rfqs       Rfq[]
+  pos        PurchaseOrder[]
+}
+
+enum ReqStatus {
+  OPEN
+  QUOTING
+  ORDERED
+  FULFILLED
+  CANCELLED
+}
+
+model Rfq {
+  id            String      @id @default(cuid())
+  requisition   Requisition @relation(fields: [requisitionId], references: [id])
+  requisitionId String
+  createdAt     DateTime    @default(now())
+  quotes        Quote[]
+}
+
+model Quote {
+  id          String        @id @default(cuid())
+  rfq         Rfq           @relation(fields: [rfqId], references: [id])
+  rfqId       String
+  supplier    Supplier      @relation(fields: [supplierId], references: [id])
+  supplierId  String
+  unitPrice   Float
+  condition   ConditionCode // a quote for "AR" != a quote for "NEW"
+  leadTimeHours Int
+  certOffered CertType?
+}
+
+model PurchaseOrder {
+  id            String      @id @default(cuid())
+  requisition   Requisition @relation(fields: [requisitionId], references: [id])
+  requisitionId String
+  supplier      Supplier    @relation(fields: [supplierId], references: [id])
+  supplierId    String
+  status        PoStatus    @default(DRAFT)
+  approvedBy    User?       @relation("approvedBy", fields: [approvedById], references: [id])
+  approvedById  String?
+  totalPrice    Float
+  createdAt     DateTime    @default(now())
+  receipt       GoodsReceipt?
+  dispatch      DispatchJob?
+}
+
+enum PoStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  ORDERED
+  RECEIVED
+  CANCELLED
+}
+
+// Receiving with certificate capture + condition verification.
+model GoodsReceipt {
+  id          String        @id @default(cuid())
+  po          PurchaseOrder @relation(fields: [poId], references: [id])
+  poId        String        @unique
+  receivedAt  DateTime      @default(now())
+  condition   ConditionCode
+  certType    CertType      // an uncertified part is not installable
+  certRef     String
+}
+
+// ---------------------------------------------------------------------------
+// Logistics — the pluggable fulfillment layer (see packages/core/.../provider.ts)
+// ---------------------------------------------------------------------------
+
+model DispatchJob {
+  id              String         @id @default(cuid())
+  po              PurchaseOrder  @relation(fields: [poId], references: [id])
+  poId            String         @unique
+  destinationBase Base           @relation("destinationBase", fields: [destinationBaseId], references: [id])
+  destinationBaseId String
+  providerKind    ProviderKind   // which FulfillmentProvider was selected
+  providerRef     String?        // external dispatch handle/tracking id
+  status          DispatchStatus @default(QUOTED)
+  etaAt           DateTime?
+  // First-class chain of custody — critical for unattended/autonomous delivery
+  // where no human courier implicitly vouches for the part.
+  custodyLog      String?        // JSON: ordered custody handoffs/telemetry
+  createdAt       DateTime       @default(now())
+}
+
+enum ProviderKind {
+  MANUAL_COURIER
+  HOT_SHOT
+  DEDICATED_FLIGHT
+  AUTONOMOUS_EV // future
+  DRONE         // future
+}
+
+enum DispatchStatus {
+  QUOTED
+  DISPATCHED
+  IN_TRANSIT
+  DELIVERED
+  FAILED
+  CANCELLED
+}

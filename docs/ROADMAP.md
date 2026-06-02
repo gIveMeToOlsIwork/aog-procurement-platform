@@ -1,0 +1,48 @@
+# Roadmap
+
+From "useful for AOG today" → "all-company autonomous logistics later". Each phase
+ships standalone value; nothing here requires the next phase to be worth running.
+
+## Phase 0 — Procurement + AOG core  *(start here)*
+**Goal:** a procurement team can run an AOG event end to end (no fancy logistics yet).
+- Parts master, suppliers, bases, aircraft.
+- AOG event lifecycle: declare → requisition → quote → PO → receiving → install confirm.
+- Airworthiness fields: condition codes, certificate capture, serial/lot.
+- Role-gated approvals.
+- **Done when:** create an AOG event and walk it to "part received & certified" with a
+  full audit trail.
+
+## Phase 1 — Logistics dispatch layer
+**Goal:** the part actually *moves*, tracked, with custody.
+- `FulfillmentProvider` interface (already stubbed in `packages/core`).
+- `ManualCourierProvider` + `HotShotProvider` + `DedicatedFlightProvider`.
+- `DispatchJob` lifecycle, live status, chain-of-custody record.
+- Logistics router: quote all eligible providers, pick best within SLA.
+- **Done when:** an AOG requisition produces a tracked dispatch to a base.
+
+## Phase 2 — Supplier & marketplace integrations
+**Goal:** stop typing; let the network find parts.
+- RFQ broadcast to suppliers; structured quote ingestion.
+- Integrations with AOG parts networks / marketplaces (e.g. ILS, Aviall-style feeds).
+- Lead-time & reliability scoring feeding supplier selection.
+
+## Phase 3 — Autonomous fulfillment
+**Goal:** the original vision — autonomous EVs/drones as just-another-provider.
+- `AutonomousEVProvider`, `DroneProvider` backed by vendor autonomy APIs.
+- Telemetry-driven tracking + custody (no human courier to vouch).
+- Routing/optimization across mixed provider fleets and payload/range limits.
+- Regulatory gating per jurisdiction (road autonomy, drone BVLOS).
+
+## Phase 4 — Generalize beyond AOG
+**Goal:** "for all company logistics", as the EV economics improve.
+- Routine (non-AOG) procurement and inter-base transfers.
+- Predictive stocking / reorder points to *prevent* AOGs.
+- Spend analytics, SLA dashboards, cost-per-delivery by provider.
+- Optional integration with an adopted ERP (e.g. ERPNext) as system of record.
+
+---
+
+### Risks tracked from day one
+- **Regulatory** (autonomy/BVLOS) gates Phase 3, not earlier phases — by design.
+- **Airworthiness/custody** must hold across *every* provider, including unattended ones.
+- **Payload/range** means multi-provider routing is permanent — autonomy is additive.

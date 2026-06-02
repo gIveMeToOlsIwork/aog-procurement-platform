@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.next/
+*.tsbuildinfo
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# local db
+*.sqlite
+*.db
+prisma/dev.db*
+
+# editor / os
+.DS_Store
+.idea/
+.vscode/
