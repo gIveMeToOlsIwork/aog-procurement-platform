@@ -1,12 +1,32 @@
 {
   "name": "aog-logistics-platform",
   "private": true,
-  "description": "AOG-first procurement & logistics platform for a HEMS operator (design + scaffold).",
+  "description": "AOG-first procurement & logistics platform for a HEMS operator.",
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
   "engines": {
     "node": ">=20"
+  },
+  "scripts": {
+    "dev": "npm --workspace apps/web run dev",
+    "build": "npm --workspace apps/web run build",
+    "start": "npm --workspace apps/web run start",
+    "typecheck": "npm --workspace apps/web run typecheck",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:seed": "node prisma/seed.mjs",
+    "db:reset": "prisma db push --force-reset && npm run db:seed",
+    "setup": "npm run db:generate && npm run db:push && npm run db:seed"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.mjs"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.1.0"
+  },
+  "devDependencies": {
+    "prisma": "^6.1.0"
   }
 }

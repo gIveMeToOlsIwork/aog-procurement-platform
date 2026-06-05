@@ -1,8 +1,8 @@
 # AOG Procurement & Logistics Platform — Architecture
 
-> Status: **design + scaffold**. No features implemented yet. This document is the
-> source of truth for *what* we are building and *why*; the code under `packages/`
-> and `apps/` is currently stubs that mirror this design.
+> Status: **Phase 0 implemented** (procurement + AOG core, in `apps/web`); later
+> phases designed. This document is the source of truth for *what* we are building and
+> *why*. The fulfillment providers under `packages/core` remain stubs (Phase 1+).
 
 ## 1. The problem, stated plainly
 

@@ -1,11 +1,43 @@
 # apps/web
 
-Next.js (App Router) web app — UI and API for the platform.
+Next.js (App Router) web app for the AOG Procurement & Logistics platform.
 
-**Status: placeholder.** Not scaffolded yet. When implementing Phase 0
-(see [`../../docs/ROADMAP.md`](../../docs/ROADMAP.md)), initialize a Next.js app here,
-depend on `@aog/core` for domain logic, and use Prisma Client generated from
-[`../../prisma/schema.prisma`](../../prisma/schema.prisma).
+**Status: Phase 0 implemented and runnable.** Walks an AOG event end to end:
+declare → requisition → request quotes → select quote → raise PO → approve →
+receive (with mandatory airworthiness certificate capture) → resolve.
 
-Keep business logic in `@aog/core`, not in this app — see
-[architecture §7](../../docs/ARCHITECTURE.md#7-technical-architecture).
+## Run it
+
+From the **repo root** (one-time setup creates + seeds a local SQLite DB):
+
+```bash
+cp .env.example .env      # DATABASE_URL=file:./dev.db
+npm install
+npm run setup             # prisma generate + db push + seed
+npm run dev               # http://localhost:3000
+```
+
+Then: **Declare AOG** on the dashboard and click through the lifecycle. Seed data
+includes 2 bases, 2 aircraft, 3 parts, and 3 suppliers (OEM / distributor / broker)
+so quote selection is meaningful.
+
+## Layout
+
+```
+app/
+  layout.tsx          shell + nav
+  page.tsx            dashboard (active + resolved AOG events)
+  aog/new/page.tsx    declare an AOG event
+  aog/[id]/page.tsx   event detail — stepper + the next valid action at each stage
+  actions.ts          server actions implementing the lifecycle transitions
+lib/
+  db.ts               Prisma client singleton
+  domain.ts           allowed status/code values (canonical for the app)
+```
+
+Business logic lives in `actions.ts` (server) over Prisma. The data model is
+[`../../prisma/schema.prisma`](../../prisma/schema.prisma). For the design rationale
+see [the architecture doc](../../docs/ARCHITECTURE.md).
+
+> SQLite can't store Prisma enums, so status/code fields are `String` with allowed
+> values in `lib/domain.ts`. Switch the datasource to `postgresql` for production.

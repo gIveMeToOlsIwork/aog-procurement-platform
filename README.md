@@ -5,10 +5,22 @@ Services) operator, built **AOG-first** (Aircraft On Ground): find an airworthy 
 prove it's airworthy, and get it to a (often rural) base fast — then generalize to all
 company logistics, with **autonomous EVs/drones as a pluggable fulfillment provider**.
 
-> **Status: design + scaffold only.** No features are implemented yet. This repo
-> currently contains the architecture, a data model, and typed stubs that mirror it.
-> See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full design and
-> [`docs/ROADMAP.md`](docs/ROADMAP.md) for the build order.
+> **Status: Phase 0 implemented and runnable** (procurement + AOG core). Later
+> phases — logistics dispatch, supplier integrations, autonomous EV/drone providers —
+> remain designed but not built. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+> for the full design and [`docs/ROADMAP.md`](docs/ROADMAP.md) for the build order.
+
+## Quickstart
+
+```bash
+cp .env.example .env      # DATABASE_URL=file:./dev.db  (SQLite, no server needed)
+npm install
+npm run setup             # prisma generate + db push + seed
+npm run dev               # http://localhost:3000
+```
+
+Click **Declare AOG**, then walk the event: declare → request quotes → select quote →
+raise PO → approve → receive (with mandatory airworthiness certificate) → resolve.
 
 ## Why this shape (and not an ERP)
 
@@ -41,7 +53,7 @@ fast iteration, and a testable domain core independent of the web framework.
 
 | Phase | What | State |
 | --- | --- | --- |
-| 0 | Procurement + AOG core | designed, not implemented |
+| 0 | Procurement + AOG core | **implemented & runnable** (`apps/web`) |
 | 1 | Logistics dispatch layer | interface stubbed |
 | 2 | Supplier/marketplace integrations | designed |
 | 3 | Autonomous EV/drone providers | designed (provider stub present) |
@@ -49,5 +61,7 @@ fast iteration, and a testable domain core independent of the web framework.
 
 ## Next step
 
-Pick a phase from the [roadmap](docs/ROADMAP.md) to implement. Phase 0 (procurement +
-AOG core) is the recommended starting point.
+Phase 0 is done. The recommended next build is **Phase 1 — the logistics dispatch
+layer**: implement `FulfillmentProvider` + `ManualCourierProvider` (interface already
+stubbed in `packages/core`) and wire an approved PO to a tracked `DispatchJob`. See
+the [roadmap](docs/ROADMAP.md).

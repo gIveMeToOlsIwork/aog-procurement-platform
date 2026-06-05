@@ -3,7 +3,7 @@
 From "useful for AOG today" → "all-company autonomous logistics later". Each phase
 ships standalone value; nothing here requires the next phase to be worth running.
 
-## Phase 0 — Procurement + AOG core  *(start here)*
+## Phase 0 — Procurement + AOG core  ✅ **done** (`apps/web`)
 **Goal:** a procurement team can run an AOG event end to end (no fancy logistics yet).
 - Parts master, suppliers, bases, aircraft.
 - AOG event lifecycle: declare → requisition → quote → PO → receiving → install confirm.
