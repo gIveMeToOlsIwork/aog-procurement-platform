@@ -1,7 +1,9 @@
 /**
- * DroneProvider — the other future provider. Great for small/light AOG parts to
- * rural bases, gated by payload and BVLOS (beyond visual line of sight) rules.
- * Like the autonomous EV it quotes but is not yet operational (Phase 3).
+ * DroneProvider — the other future provider, now live (Phase 3). Ideal for
+ * small/light AOG parts to rural bases; gated by payload, range, and drone BVLOS
+ * (beyond visual line of sight) authorisation per jurisdiction. Same interface
+ * and telemetry-driven custody as the autonomous EV (see `_autonomy.ts`); only
+ * the params and the required authorisation differ.
  */
 
 import type {
@@ -13,43 +15,41 @@ import type {
   FulfillmentProvider,
 } from "../provider.ts";
 import type { ProviderKind } from "../../domain/types.ts";
-import { haversineKm } from "../../util/geo.ts";
+import { type ApprovedRegion, DEFAULT_APPROVED_REGIONS } from "../regulatory.ts";
+import { type AutonomyParams, AutonomyFleet, autonomyQuote } from "./_autonomy.ts";
 
-const RANGE_KM = 120;
-const PAYLOAD_KG = 5;
-const SPEED_KMH = 110;
-const OPERATIONAL = false; // Phase 3 gate — BVLOS authorisation
+const PARAMS: AutonomyParams = {
+  id: "drone",
+  kind: "drone",
+  rangeKm: 120,
+  payloadKg: 5,
+  speedKmh: 110,
+  costBase: 30,
+  costPerKm: 0.3,
+  authorisation: "bvlos",
+  authorisationLabel: "BVLOS authorisation",
+};
 
 export class DroneProvider implements FulfillmentProvider {
-  readonly id = "drone";
-  readonly kind: ProviderKind = "drone";
+  readonly id = PARAMS.id;
+  readonly kind: ProviderKind = PARAMS.kind;
+  private readonly fleet = new AutonomyFleet(PARAMS);
+  private readonly regions: readonly ApprovedRegion[];
+
+  constructor(regions: readonly ApprovedRegion[] = DEFAULT_APPROVED_REGIONS) {
+    this.regions = regions;
+  }
 
   async quote(request: DispatchRequest): Promise<DispatchQuote> {
-    const km = haversineKm(request.origin, request.destination);
-    if (km > RANGE_KM) {
-      return { providerId: this.id, kind: this.kind, feasible: false, reason: `Beyond ${RANGE_KM} km range` };
-    }
-    if ((request.part.weightKg ?? 0) > PAYLOAD_KG) {
-      return { providerId: this.id, kind: this.kind, feasible: false, reason: `Exceeds ${PAYLOAD_KG} kg payload` };
-    }
-    const eta = new Date(Date.now() + (km / SPEED_KMH) * 3_600_000);
-    if (!OPERATIONAL) {
-      return {
-        providerId: this.id,
-        kind: this.kind,
-        feasible: false,
-        estimatedArrival: eta,
-        reason: "Phase 3 — pending BVLOS authorisation",
-      };
-    }
-    return { providerId: this.id, kind: this.kind, feasible: true, estimatedArrival: eta, costEstimate: Math.round(30 + 0.3 * km) };
+    return autonomyQuote(PARAMS, this.regions, request);
   }
-
-  async dispatch(_order: DispatchOrder): Promise<DispatchHandle> {
-    throw new Error("DroneProvider not operational (Phase 3)");
+  async dispatch(order: DispatchOrder): Promise<DispatchHandle> {
+    return this.fleet.dispatch(order);
   }
-  async track(_handle: DispatchHandle): Promise<DispatchStatus> {
-    throw new Error("DroneProvider not operational (Phase 3)");
+  async track(handle: DispatchHandle): Promise<DispatchStatus> {
+    return this.fleet.track(handle);
   }
-  async cancel(_handle: DispatchHandle): Promise<void> {}
+  async cancel(handle: DispatchHandle): Promise<void> {
+    this.fleet.cancel(handle);
+  }
 }

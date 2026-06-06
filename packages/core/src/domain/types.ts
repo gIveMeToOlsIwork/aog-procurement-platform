@@ -22,8 +22,8 @@ export type ProviderKind =
   | "manual_courier"
   | "hot_shot"
   | "dedicated_flight"
-  | "autonomous_ev" // future
-  | "drone"; // future
+  | "autonomous_ev" // autonomy: operational in approved jurisdictions (Phase 3)
+  | "drone"; // autonomy: operational in BVLOS-approved jurisdictions (Phase 3)
 
 /** A geographic point, used for routing/last-mile to (often rural) bases. */
 export interface GeoPoint {

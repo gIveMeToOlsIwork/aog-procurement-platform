@@ -4,6 +4,10 @@
  * Phase 1: the fulfillment layer is real. Exports the domain types, the
  * FulfillmentProvider seam, concrete providers, the routing logic, and the
  * provider-agnostic dispatch/custody state machine.
+ *
+ * Phase 3: the autonomous EV and drone providers go operational behind the same
+ * seam — telemetry-driven custody and per-jurisdiction regulatory gating
+ * (see ./fulfillment/regulatory.ts).
  */
 
 export * from "./domain/types.ts";
@@ -11,6 +15,7 @@ export * from "./fulfillment/provider.ts";
 export * from "./fulfillment/dispatch.ts";
 export * from "./fulfillment/router.ts";
 export * from "./fulfillment/registry.ts";
+export * from "./fulfillment/regulatory.ts";
 
 // Sourcing layer (Phase 2): supplier/marketplace connectors + quote scoring.
 export * from "./sourcing/types.ts";
