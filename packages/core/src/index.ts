@@ -8,6 +8,10 @@
  * Phase 3: the autonomous EV and drone providers go operational behind the same
  * seam — telemetry-driven custody and per-jurisdiction regulatory gating
  * (see ./fulfillment/regulatory.ts).
+ *
+ * Phase 4: generalize beyond AOG — predictive stocking / reorder points and
+ * inter-base transfers (./inventory) to *prevent* groundings, plus spend, SLA
+ * and cost-per-delivery analytics (./analytics) for all-company logistics.
  */
 
 export * from "./domain/types.ts";
@@ -32,4 +36,15 @@ export { DedicatedFlightProvider } from "./fulfillment/providers/dedicated-fligh
 export { AutonomousEVProvider } from "./fulfillment/providers/autonomous-ev.ts";
 export { DroneProvider } from "./fulfillment/providers/drone.ts";
 
+// Inventory & predictive stocking (Phase 4): reorder points + inter-base transfers.
+export * from "./inventory/types.ts";
+export * from "./inventory/reorder.ts";
+export * from "./inventory/transfer.ts";
+
+// Analytics (Phase 4): spend, SLA, cost-per-delivery by provider.
+export * from "./analytics/types.ts";
+export * from "./analytics/spend.ts";
+export * from "./analytics/performance.ts";
+
 export { haversineKm } from "./util/geo.ts";
+export { invNormalCdf, zForServiceLevel } from "./util/stats.ts";

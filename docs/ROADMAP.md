@@ -43,12 +43,22 @@ ships standalone value; nothing here requires the next phase to be worth running
 - Routing/optimization across mixed provider fleets and payload/range limits.
 - Regulatory gating per jurisdiction (road autonomy, drone BVLOS).
 
-## Phase 4 — Generalize beyond AOG
+## Phase 4 — Generalize beyond AOG  ◐ **core logic done** (`packages/core`)
 **Goal:** "for all company logistics", as the EV economics improve.
-- Routine (non-AOG) procurement and inter-base transfers.
-- Predictive stocking / reorder points to *prevent* AOGs.
-- Spend analytics, SLA dashboards, cost-per-delivery by provider.
-- Optional integration with an adopted ERP (e.g. ERPNext) as system of record.
+- ✅ Predictive stocking / reorder points to *prevent* AOGs — `inventory/reorder.ts`:
+  reorder point = lead-time demand + safety stock (`z(serviceLevel)·σ·√leadTime`),
+  EOQ batch sizing, "recommend a routine requisition, don't auto-buy".
+- ✅ Inter-base transfers — `inventory/transfer.ts`: rebalance a part from the
+  nearest base with movable surplus into a base below its reorder point before
+  buying new (a transfer is just a dispatch leg the Phase 1–3 router runs).
+- ✅ Spend analytics, SLA, cost-per-delivery by provider — `analytics/`:
+  spend by supplier/base/category/priority (incl. the AOG-premium share), on-time
+  rate + AOG-resolution time, and per-provider cost-per-leg (the autonomy
+  crossover scoreboard). All unit-tested.
+- ☐ Wire the above into `apps/web` (planning + analytics dashboards).
+- ☐ Optional integration with an adopted ERP (e.g. ERPNext) as system of record.
+- **Core done when:** reorder/transfer suggestions and spend/SLA/fleet rollups
+  compute from flat records, fully unit-tested. ✓
 
 ---
 
