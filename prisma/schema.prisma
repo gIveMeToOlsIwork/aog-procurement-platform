@@ -48,6 +48,8 @@ model Base {
   stock     StockItem[]
   aogEvents AogEvent[]
   inbound   DispatchJob[] @relation("destinationBase")
+  consumption  ConsumptionEvent[]
+  requisitions Requisition[] // routine (non-AOG) requisitions raised at this base
 }
 
 model Aircraft {
@@ -72,8 +74,18 @@ model Part {
   serialized    Boolean @default(false) // serialized vs lot-tracked
   shelfLifeDays Int? // null = no shelf life
 
+  // --- Phase 4 replenishment policy (predictive stocking) -----------------
+  // The "how grounding-tolerant is this part?" dial and its supply economics,
+  // consumed by @aog/core's planReorders (packages/core/src/inventory/reorder.ts).
+  // Null lets the projection layer fall back to conservative defaults.
+  leadTimeDays       Int? // supplier lead time in days — the window safety stock must cover
+  serviceLevel       Float? // target cycle-service level 0..1 (rotor link ~0.98, consumable ~0.90)
+  orderCost          Float? // fixed cost of placing one replenishment order (EOQ batch)
+  holdingCostPerYear Float? // annual holding cost per unit (EOQ batch)
+
   stockItems   StockItem[]
   requisitions Requisition[]
+  consumption  ConsumptionEvent[]
 }
 
 // A physical instance/lot of a part at a location, with airworthiness state.
@@ -126,6 +138,11 @@ model Requisition {
   id         String          @id @default(cuid())
   aogEvent   AogEvent?       @relation(fields: [aogEventId], references: [id])
   aogEventId String? // null = routine (non-AOG) requisition
+  // For routine requisitions (no AOG event) this records which base needs the
+  // part, so Phase-4 spend/demand can still attribute to a base. For AOG
+  // requisitions the base comes from the linked AogEvent.
+  base       Base?           @relation(fields: [baseId], references: [id])
+  baseId     String?
   part       Part            @relation(fields: [partId], references: [id])
   partId     String
   quantity   Int             @default(1)
@@ -196,8 +213,33 @@ model DispatchJob {
   providerRef       String? // external dispatch handle/tracking id
   status            String        @default("QUOTED") // QUOTED | DISPATCHED | IN_TRANSIT | DELIVERED | FAILED | CANCELLED
   etaAt             DateTime?
+  // --- Phase 4 delivery economics (fleet SLA & cost-per-leg analytics) -----
+  // Feeds @aog/core's summariseSla / costPerProvider (packages/core/src/analytics).
+  cost              Float? // cost of this delivery leg (the autonomy-crossover scoreboard)
+  promisedBy        DateTime? // SLA commitment for arrival (distinct from live etaAt)
+  deliveredAt       DateTime? // actual arrival; null until delivered (excluded from on-time stats)
   // First-class chain of custody — critical for unattended/autonomous delivery
   // where no human courier implicitly vouches for the part.
   custodyLog        String? // JSON: ordered custody handoffs/telemetry
   createdAt         DateTime      @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Demand history (Phase 4) — one consumption event per part removed from stock
+// ---------------------------------------------------------------------------
+
+// A single consumption of a part at a base (an install/usage that drew down
+// stock). Phase-4 predictive stocking projects mean/std-dev daily demand from a
+// trailing window of these (apps/web/lib/network.ts) — the live equivalent of
+// the hand-built DemandProfile in packages/core/src/examples/network.ts.
+model ConsumptionEvent {
+  id         String   @id @default(cuid())
+  part       Part     @relation(fields: [partId], references: [id])
+  partId     String
+  base       Base     @relation(fields: [baseId], references: [id])
+  baseId     String
+  quantity   Int      @default(1)
+  occurredAt DateTime @default(now())
+
+  @@index([partId, baseId, occurredAt])
 }

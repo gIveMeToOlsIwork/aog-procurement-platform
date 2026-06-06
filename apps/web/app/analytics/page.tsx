@@ -1,18 +1,15 @@
 /**
  * Analytics dashboard (Phase 4) — spend, SLA, and cost-per-delivery by provider.
  *
- * Read-only rollups of the same reference scenario via @aog/core's summariseSpend
- * / summariseSla / costPerProvider. In production these project from POs, AOG
- * events and dispatch jobs; here they run on SAMPLE_NETWORK so the surface
- * renders without a seed.
+ * Read-only rollups via @aog/core's summariseSpend / summariseSla /
+ * costPerProvider, run over LIVE data: `loadNetwork()` (apps/web/lib/network.ts)
+ * projects settled POs, AOG events and dispatch legs out of Prisma into the flat
+ * fact records these functions roll up. Falls back to the reference scenario
+ * (flagged by `source`) when the database has no stock yet.
  */
 
-import {
-  summariseSpend,
-  summariseSla,
-  costPerProvider,
-  SAMPLE_NETWORK,
-} from "@aog/core";
+import { summariseSpend, summariseSla, costPerProvider } from "@aog/core";
+import { loadNetwork } from "@/lib/network";
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -27,10 +24,11 @@ const PROVIDER_LABELS: Record<string, string> = {
 
 const PRIORITY_TONE: Record<string, string> = { AOG: "var(--aog)", CRITICAL: "var(--warn)", ROUTINE: "var(--accent)" };
 
-export default function AnalyticsDashboard() {
-  const spend = summariseSpend(SAMPLE_NETWORK.spend);
-  const sla = summariseSla(SAMPLE_NETWORK.deliveries);
-  const fleet = costPerProvider(SAMPLE_NETWORK.deliveries);
+export default async function AnalyticsDashboard() {
+  const { spend: spendRecords, deliveries, source } = await loadNetwork();
+  const spend = summariseSpend(spendRecords);
+  const sla = summariseSla(deliveries);
+  const fleet = costPerProvider(deliveries);
 
   const priorities: Array<"AOG" | "CRITICAL" | "ROUTINE"> = ["AOG", "CRITICAL", "ROUTINE"];
   const suppliers = Object.entries(spend.bySupplier).sort((a, b) => b[1] - a[1]);
@@ -39,7 +37,14 @@ export default function AnalyticsDashboard() {
     <>
       <div className="row between">
         <h2 style={{ margin: 0 }}>Spend, SLA &amp; fleet economics</h2>
-        <span className="badge aog">AOG premium {pct(spend.aogSpendShare)}</span>
+        <span className="row" style={{ gap: 8 }}>
+          {source === "sample" && (
+            <span className="badge" title="Database has no stock yet — showing the reference scenario">
+              sample data
+            </span>
+          )}
+          <span className="badge aog">AOG premium {pct(spend.aogSpendShare)}</span>
+        </span>
       </div>
       <p className="muted small" style={{ marginTop: 4 }}>
         Once logistics runs company-wide the questions turn managerial: where does spend
@@ -111,7 +116,7 @@ export default function AnalyticsDashboard() {
           <div className="small muted">{sla.breaches} breach(es)</div>
         </div>
         <div className="card" style={{ flex: 1, minWidth: 150 }}>
-          <div className="muted small">Mean AOG resolution</div>
+          <div className="muted small">Mean resolution (all legs)</div>
           <div style={{ fontSize: 26, fontWeight: 700 }}>{sla.avgResolutionHours} h</div>
           <div className="small muted">declared → delivered</div>
         </div>

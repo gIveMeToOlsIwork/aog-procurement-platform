@@ -1,29 +1,26 @@
 /**
  * Planning dashboard (Phase 4) — predictive stocking & inter-base transfers.
  *
- * Reads the shared reference scenario from @aog/core and runs the *same*
- * planReorders / recommendTransfers the unit tests and the CLI demo use. No
- * database: this surface illustrates the logic on sample data, so it renders
- * without a seed. A production build swaps SAMPLE_NETWORK for live stock,
- * demand-history and supplier-lead-time projections — the functions don't change.
+ * Runs the *same* planReorders / recommendTransfers the unit tests and the CLI
+ * demo use, but over LIVE data: `loadNetwork()` (apps/web/lib/network.ts)
+ * projects current stock, 90-day demand history and supplier lead times out of
+ * Prisma into the exact shapes these functions consume. When the database holds
+ * no stock yet it transparently falls back to the reference scenario, flagged
+ * by `source` — the functions themselves never change.
  */
 
-import {
-  planReorders,
-  recommendTransfers,
-  zForServiceLevel,
-  SAMPLE_NETWORK,
-  SAMPLE_BASES,
-  SAMPLE_PARTS,
-} from "@aog/core";
+import { planReorders, recommendTransfers, zForServiceLevel } from "@aog/core";
+import { loadNetwork } from "@/lib/network";
 
-function baseLabel(id: string): string {
-  const b = SAMPLE_BASES[id];
-  return b ? `${id} · ${b.name}${b.rural ? " (rural)" : ""}` : id;
-}
+export default async function PlanningDashboard() {
+  const { positions, demand, params, baseLocations, bases, parts, source } =
+    await loadNetwork();
 
-export default function PlanningDashboard() {
-  const { positions, demand, params, baseLocations } = SAMPLE_NETWORK;
+  const baseLabel = (id: string): string => {
+    const b = bases[id];
+    return b ? `${id} · ${b.name}${b.rural ? " (rural)" : ""}` : id;
+  };
+
   const suggestions = planReorders(positions, demand, params);
   const transfers = recommendTransfers(suggestions, baseLocations);
 
@@ -33,7 +30,14 @@ export default function PlanningDashboard() {
     <>
       <div className="row between">
         <h2 style={{ margin: 0 }}>Predictive stocking &amp; transfers</h2>
-        <span className="badge warn">{triggered.length} below reorder point</span>
+        <span className="row" style={{ gap: 8 }}>
+          {source === "sample" && (
+            <span className="badge" title="Database has no stock yet — showing the reference scenario">
+              sample data
+            </span>
+          )}
+          <span className="badge warn">{triggered.length} below reorder point</span>
+        </span>
       </div>
       <p className="muted small" style={{ marginTop: 4 }}>
         The cheapest dispatch is the one you never make. A stockout of a grounding part{" "}
@@ -60,7 +64,7 @@ export default function PlanningDashboard() {
               <tr key={`${s.partNumber}@${s.baseId}`}>
                 <td>
                   <strong>{s.partNumber}</strong>
-                  <div className="small muted">{SAMPLE_PARTS[s.partNumber]}</div>
+                  <div className="small muted">{parts[s.partNumber]}</div>
                 </td>
                 <td className="small">{baseLabel(s.baseId)}</td>
                 <td style={{ textAlign: "right" }}>{s.position}</td>
@@ -121,7 +125,7 @@ export default function PlanningDashboard() {
             <div className="card" key={i}>
               <div className="row between">
                 <strong>
-                  {t.partNumber} · {SAMPLE_PARTS[t.partNumber]}
+                  {t.partNumber} · {parts[t.partNumber]}
                 </strong>
                 <span className="badge ok">transfer {t.quantity}×</span>
               </div>
