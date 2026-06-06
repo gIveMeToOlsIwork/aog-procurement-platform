@@ -22,11 +22,19 @@ ships standalone value; nothing here requires the next phase to be worth running
 - Provider-agnostic dispatch/custody state machine, unit-tested.
 - **Done when:** an AOG requisition produces a tracked dispatch to a base. ✓
 
-## Phase 2 — Supplier & marketplace integrations
+## Phase 2 — Supplier & marketplace integrations  ✅ **done** (`packages/core` + `apps/web`)
 **Goal:** stop typing; let the network find parts.
-- RFQ broadcast to suppliers; structured quote ingestion.
-- Integrations with AOG parts networks / marketplaces (e.g. ILS, Aviall-style feeds).
-- Lead-time & reliability scoring feeding supplier selection.
+- `SupplierConnector` interface + `gatherQuotes` fan-out, mirroring the Phase-1
+  fulfillment router. Lives in `packages/core/src/sourcing`.
+- RFQ broadcast now collects internal supplier quotes **and** external network
+  quotes (`IlsNetworkConnector`, `PartsBaseConnector`), normalised into one Quote
+  shape; network sellers are upserted as suppliers so a chosen quote flows into a
+  PO like any other.
+- `rankQuotes` scores price / speed / reliability / condition (set-normalised) and
+  surfaces a *recommended* quote without removing the buyer's choice — the same
+  pattern the dispatch router uses for providers. Unit-tested.
+- **Done when:** an RFQ returns ranked quotes from internal + marketplace sources
+  with a recommendation shown in the UI. ✓
 
 ## Phase 3 — Autonomous fulfillment
 **Goal:** the original vision — autonomous EVs/drones as just-another-provider.

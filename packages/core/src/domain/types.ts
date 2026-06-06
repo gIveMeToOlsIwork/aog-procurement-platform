@@ -12,6 +12,9 @@ export type ConditionCode = "NEW" | "SV" | "OH" | "AR";
 /** Airworthiness certificate backing a part. An uncertified part is not installable. */
 export type CertType = "FAA_8130_3" | "EASA_FORM_1" | "OEM_COC";
 
+/** What kind of seller a quote comes from. */
+export type SupplierKind = "OEM" | "DISTRIBUTOR" | "BROKER";
+
 export type Priority = "AOG" | "CRITICAL" | "ROUTINE";
 
 /** Every delivery method is one of these — autonomy is "just another provider". */

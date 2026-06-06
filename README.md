@@ -64,13 +64,15 @@ fast iteration, and a testable domain core independent of the web framework.
 | --- | --- | --- |
 | 0 | Procurement + AOG core | **implemented & runnable** (`apps/web`) |
 | 1 | Logistics dispatch layer | **implemented** (`packages/core` + wired into `apps/web`) |
-| 2 | Supplier/marketplace integrations | designed |
+| 2 | Supplier/marketplace integrations | **implemented** (`packages/core` + wired into `apps/web`) |
 | 3 | Autonomous EV/drone providers | designed (provider stub present) |
 | 4 | Generalize beyond AOG | designed |
 
 ## Next step
 
-Phases 0–1 are done. The recommended next build is **Phase 2 — supplier &
-marketplace integrations**: replace the simulated quoting with real RFQ broadcast and
-structured quote ingestion (e.g. an AOG parts network feed), plus lead-time/reliability
-scoring feeding supplier selection. See the [roadmap](docs/ROADMAP.md).
+Phases 0–2 are done. An RFQ now fans out to internal suppliers **and** external AOG
+parts networks (`packages/core/src/sourcing`), normalises the results into one quote
+shape, and ranks them by price/speed/reliability/condition to surface a recommended
+quote. The recommended next build is **Phase 3 — autonomous fulfillment**: back the
+`AutonomousEVProvider`/`DroneProvider` stubs with real autonomy APIs and
+telemetry-driven custody. See the [roadmap](docs/ROADMAP.md).

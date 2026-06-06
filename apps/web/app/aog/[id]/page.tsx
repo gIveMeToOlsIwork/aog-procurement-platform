@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { DEFAULT_PROVIDERS, route, type DispatchRequest } from "@aog/core";
+import { DEFAULT_PROVIDERS, rankQuotes, route, type DispatchRequest } from "@aog/core";
 import { prisma } from "@/lib/db";
 import {
   advanceShipment,
@@ -18,6 +18,7 @@ import {
   CONDITION_LABELS,
   DISPATCH_STATUS_LABELS,
   PROVIDER_LABELS,
+  QUOTE_SOURCE_LABELS,
 } from "@/lib/domain";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +66,24 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
   const req = event.requisitions[0];
   const latestRfq = req?.rfqs[0];
   const quotes = latestRfq?.quotes ?? [];
+
+  // Rank quotes (price/speed/reliability/condition) and surface a recommendation,
+  // exactly as the logistics router does for providers. @aog/core owns the math.
+  const ranked = rankQuotes(
+    quotes.map((q) => ({
+      id: q.id,
+      unitPrice: q.unitPrice,
+      leadTimeHours: q.leadTimeHours,
+      reliability: q.supplier.reliability,
+      condition: q.condition as "NEW" | "SV" | "OH" | "AR",
+    })),
+  );
+  const scoreById = new Map(ranked.map((r) => [r.quote.id, r.score]));
+  const recommendedId = ranked[0]?.quote.id;
+  const sortedQuotes = [...quotes].sort(
+    (a, b) => (scoreById.get(b.id) ?? 0) - (scoreById.get(a.id) ?? 0),
+  );
+
   const po = req?.pos[0];
   const dispatch = po?.dispatch;
   const receipt = po?.receipt;
@@ -150,10 +169,15 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
       {quotes.length > 0 && (
         <div className="card">
           <strong>Quotes</strong>
+          <p className="small muted" style={{ marginTop: 4 }}>
+            Sourced from internal suppliers and external AOG parts networks. Ranked by price,
+            speed, reliability and condition; the top quote is recommended.
+          </p>
           <table style={{ marginTop: 8 }}>
             <thead>
               <tr>
                 <th>Supplier</th>
+                <th>Source</th>
                 <th>Condition</th>
                 <th>Cert</th>
                 <th>Lead</th>
@@ -162,13 +186,21 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
               </tr>
             </thead>
             <tbody>
-              {quotes.map((q) => {
+              {sortedQuotes.map((q) => {
                 const chosen = po?.supplierId === q.supplierId;
+                const recommended = q.id === recommendedId;
                 return (
                   <tr key={q.id}>
                     <td>
                       {q.supplier.name} <span className="muted small">({q.supplier.kind})</span>
+                      {recommended && (
+                        <>
+                          {" "}
+                          <span className="badge ok">recommended</span>
+                        </>
+                      )}
                     </td>
+                    <td className="small muted">{QUOTE_SOURCE_LABELS[q.source] ?? q.source}</td>
                     <td>{CONDITION_LABELS[q.condition as keyof typeof CONDITION_LABELS] ?? q.condition}</td>
                     <td>{q.certOffered ? CERT_LABELS[q.certOffered as keyof typeof CERT_LABELS] : "—"}</td>
                     <td>{q.leadTimeHours}h</td>

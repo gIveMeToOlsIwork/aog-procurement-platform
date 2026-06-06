@@ -12,6 +12,15 @@ export * from "./fulfillment/dispatch.ts";
 export * from "./fulfillment/router.ts";
 export * from "./fulfillment/registry.ts";
 
+// Sourcing layer (Phase 2): supplier/marketplace connectors + quote scoring.
+export * from "./sourcing/types.ts";
+export * from "./sourcing/connector.ts";
+export * from "./sourcing/pricing.ts";
+export * from "./sourcing/scoring.ts";
+export * from "./sourcing/registry.ts";
+export { IlsNetworkConnector } from "./sourcing/connectors/ils-network.ts";
+export { PartsBaseConnector } from "./sourcing/connectors/partsbase.ts";
+
 export { ManualCourierProvider } from "./fulfillment/providers/manual-courier.ts";
 export { HotShotProvider } from "./fulfillment/providers/hot-shot.ts";
 export { DedicatedFlightProvider } from "./fulfillment/providers/dedicated-flight.ts";

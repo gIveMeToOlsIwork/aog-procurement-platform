@@ -149,6 +149,7 @@ model Quote {
   rfqId         String
   supplier      Supplier @relation(fields: [supplierId], references: [id])
   supplierId    String
+  source        String   @default("internal") // internal | ils_network | partsbase
   unitPrice     Float
   condition     String // NEW | SV | OH | AR  (a quote for "AR" != a quote for "NEW")
   leadTimeHours Int

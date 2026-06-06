@@ -58,6 +58,16 @@ export const DISPATCH_STATUS_LABELS: Record<string, string> = {
   CANCELLED: "Cancelled",
 };
 
+// --- Sourcing (Phase 2) ----------------------------------------------------
+// Where a quote came from: an internal supplier, or an external AOG parts
+// network queried via @aog/core's supplier connectors.
+
+export const QUOTE_SOURCE_LABELS: Record<string, string> = {
+  internal: "Internal",
+  ils_network: "ILS Network",
+  partsbase: "PartsBase",
+};
+
 /** core (lower_snake) -> DB (UPPER_SNAKE) */
 export const toDbToken = (s: string): string => s.toUpperCase();
 /** DB (UPPER_SNAKE) -> core (lower_snake) */

@@ -5,8 +5,12 @@ import { revalidatePath } from "next/cache";
 import {
   type DispatchRequest,
   type ProviderKind,
+  type SupplierKind,
+  DEFAULT_SUPPLIER_CONNECTORS,
   advanceDispatch,
+  gatherQuotes,
   getProvider,
+  makeOffer,
   startDispatch,
 } from "@aog/core";
 import { prisma } from "@/lib/db";
@@ -56,30 +60,59 @@ export async function declareAog(formData: FormData) {
   redirect(`/aog/${event.id}`);
 }
 
-/** Broadcast an RFQ and collect (simulated) supplier quotes. */
+/**
+ * Broadcast an RFQ and collect supplier quotes (Phase 2). Quotes come from two
+ * places, normalised into the same Quote rows:
+ *   1. Internal suppliers on file (priced via @aog/core's shared offer model).
+ *   2. External AOG parts networks (ILS / PartsBase) queried through @aog/core's
+ *      supplier connectors. Network sellers we hadn't seen before are upserted
+ *      as suppliers so a chosen quote can flow into a PO like any other.
+ * Ranking/recommendation happens at display time via @aog/core's rankQuotes.
+ */
 export async function requestQuotes(formData: FormData) {
   const requisitionId = str(formData, "requisitionId");
   const eventId = str(formData, "eventId");
 
-  const suppliers = await prisma.supplier.findMany();
+  const requisition = await prisma.requisition.findUniqueOrThrow({
+    where: { id: requisitionId },
+    include: { part: true },
+  });
   const rfq = await prisma.rfq.create({ data: { requisitionId } });
 
-  // Simulated quoting: brokers are fast but offer lower-condition stock; OEMs are
-  // pricier and slower but new + best certs. Real quoting arrives in Phase 2.
+  // 1. Internal suppliers — priced with the same model the connectors use.
+  const suppliers = await prisma.supplier.findMany();
   for (const s of suppliers) {
-    const isBroker = s.kind === "BROKER";
-    const condition: ConditionCode = isBroker ? "SV" : "NEW";
-    const certOffered: CertType = s.kind === "OEM" ? "FAA_8130_3" : isBroker ? "EASA_FORM_1" : "FAA_8130_3";
-    const base = s.kind === "OEM" ? 4200 : s.kind === "DISTRIBUTOR" ? 3600 : 3100;
-    const unitPrice = Math.round(base * (0.85 + s.reliability * 0.3));
+    const offer = makeOffer(s.kind as SupplierKind, s.reliability, s.leadTimeHours ?? 24);
     await prisma.quote.create({
       data: {
         rfqId: rfq.id,
         supplierId: s.id,
-        unitPrice,
-        condition,
-        leadTimeHours: s.leadTimeHours ?? 24,
-        certOffered,
+        source: "internal",
+        unitPrice: offer.unitPrice,
+        condition: offer.condition,
+        leadTimeHours: offer.leadTimeHours,
+        certOffered: offer.certOffered,
+      },
+    });
+  }
+
+  // 2. External marketplace networks — fan out, then fold each network seller in.
+  const external = await gatherQuotes(DEFAULT_SUPPLIER_CONNECTORS, {
+    partNumber: requisition.part.partNumber,
+    quantity: requisition.quantity,
+    neededBy: new Date(Date.now() + 24 * 3_600_000),
+  });
+  for (const q of external) {
+    const supplier = await upsertNetworkSupplier(q.supplierName, q.supplierKind, q.reliability, q.leadTimeHours);
+    await prisma.quote.create({
+      data: {
+        rfqId: rfq.id,
+        supplierId: supplier.id,
+        source: q.source,
+        unitPrice: q.unitPrice,
+        condition: q.condition,
+        leadTimeHours: q.leadTimeHours,
+        certOffered: q.certOffered ?? null,
       },
     });
   }
@@ -87,6 +120,18 @@ export async function requestQuotes(formData: FormData) {
   await prisma.requisition.update({ where: { id: requisitionId }, data: { status: "QUOTING" } });
   await prisma.aogEvent.update({ where: { id: eventId }, data: { status: "SOURCING" } });
   revalidatePath(`/aog/${eventId}`);
+}
+
+/** Find a network-discovered seller by name, creating it on first sight. */
+async function upsertNetworkSupplier(
+  name: string,
+  kind: SupplierKind,
+  reliability: number,
+  leadTimeHours: number,
+) {
+  const existing = await prisma.supplier.findFirst({ where: { name } });
+  if (existing) return existing;
+  return prisma.supplier.create({ data: { name, kind, reliability, leadTimeHours } });
 }
 
 /** Select a quote -> raise a PO pending approval. */
