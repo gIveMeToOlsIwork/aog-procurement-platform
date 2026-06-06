@@ -2,9 +2,11 @@
 
 Next.js (App Router) web app for the AOG Procurement & Logistics platform.
 
-**Status: Phase 0 implemented and runnable.** Walks an AOG event end to end:
+**Status: Phases 0–1 implemented and runnable.** Walks an AOG event end to end:
 declare → requisition → request quotes → select quote → raise PO → approve →
-receive (with mandatory airworthiness certificate capture) → resolve.
+dispatch (logistics router picks a provider; shipment tracked with chain of custody) →
+receive (with mandatory airworthiness certificate capture) → resolve. The dispatch
+layer comes from `@aog/core` (providers, router, custody state machine).
 
 ## Run it
 

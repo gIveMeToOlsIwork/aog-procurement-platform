@@ -1,8 +1,10 @@
 # AOG Procurement & Logistics Platform — Architecture
 
-> Status: **Phase 0 implemented** (procurement + AOG core, in `apps/web`); later
-> phases designed. This document is the source of truth for *what* we are building and
-> *why*. The fulfillment providers under `packages/core` remain stubs (Phase 1+).
+> Status: **Phases 0–1 implemented** — procurement + AOG core (`apps/web`) and the
+> logistics dispatch layer (`packages/core`: real providers, router, and a
+> provider-agnostic dispatch/custody state machine, wired into the app). Autonomous
+> EV/drone providers exist and participate in routing but are gated until Phase 3.
+> This document is the source of truth for *what* we are building and *why*.
 
 ## 1. The problem, stated plainly
 

@@ -2,8 +2,26 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import {
+  type DispatchRequest,
+  type ProviderKind,
+  advanceDispatch,
+  getProvider,
+  startDispatch,
+} from "@aog/core";
 import { prisma } from "@/lib/db";
-import { CERT_TYPES, CONDITION_CODES, type CertType, type ConditionCode } from "@/lib/domain";
+import {
+  CERT_TYPES,
+  CONDITION_CODES,
+  fromDbToken,
+  toDbToken,
+  type CertType,
+  type ConditionCode,
+} from "@/lib/domain";
+
+// Notional central parts hub the dispatch originates from (Spokane-ish). Real
+// origin would be the supplier/warehouse location once those carry geo.
+const ORIGIN_HUB = { lat: 47.6, lng: -117.4 };
 
 function str(formData: FormData, key: string): string {
   const v = formData.get(key);
@@ -102,11 +120,77 @@ export async function approvePo(formData: FormData) {
   const approver = await prisma.user.findFirst({ where: { role: "APPROVER" } });
   if (!approver) throw new Error("No approver on file — approvals are role-gated.");
 
+  // Approval clears the PO to order; the part starts moving only once dispatched.
   await prisma.purchaseOrder.update({
     where: { id: poId },
     data: { status: "ORDERED", approvedById: approver.id },
   });
+  revalidatePath(`/aog/${eventId}`);
+}
+
+/**
+ * Dispatch the approved part via a chosen fulfillment provider (Phase 1).
+ * Uses @aog/core to quote the provider (for ETA) and to seed chain of custody.
+ */
+export async function dispatchVia(formData: FormData) {
+  const poId = str(formData, "poId");
+  const eventId = str(formData, "eventId");
+  const kind = str(formData, "providerKind") as ProviderKind;
+
+  const provider = getProvider(kind);
+  if (!provider) throw new Error(`Unknown provider: ${kind}`);
+
+  const po = await prisma.purchaseOrder.findUniqueOrThrow({
+    where: { id: poId },
+    include: { requisition: { include: { part: true, aogEvent: { include: { base: true } } } } },
+  });
+  const base = po.requisition.aogEvent?.base;
+  if (!base) throw new Error("AOG event/base not found for this PO.");
+
+  const request: DispatchRequest = {
+    origin: ORIGIN_HUB,
+    destination: { lat: base.lat ?? ORIGIN_HUB.lat, lng: base.lng ?? ORIGIN_HUB.lng },
+    neededBy: new Date(Date.now() + 24 * 3_600_000),
+    part: { partNumber: po.requisition.part.partNumber, quantity: po.requisition.quantity, condition: "NEW" },
+  };
+
+  const quote = await provider.quote(request);
+  if (!quote.feasible) throw new Error(`${kind} cannot serve this dispatch: ${quote.reason ?? "infeasible"}`);
+
+  const ref = `${kind.toUpperCase().slice(0, 3)}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+  const snap = startDispatch(kind, ref);
+
+  await prisma.dispatchJob.create({
+    data: {
+      poId: po.id,
+      destinationBaseId: base.id,
+      providerKind: toDbToken(kind),
+      providerRef: ref,
+      status: toDbToken(snap.state),
+      etaAt: quote.estimatedArrival ?? null,
+      custodyLog: JSON.stringify(snap.custody),
+    },
+  });
   await prisma.aogEvent.update({ where: { id: eventId }, data: { status: "IN_TRANSIT" } });
+  revalidatePath(`/aog/${eventId}`);
+}
+
+/** Advance a shipment one step, appending a chain-of-custody event (Phase 1). */
+export async function advanceShipment(formData: FormData) {
+  const dispatchId = str(formData, "dispatchId");
+  const eventId = str(formData, "eventId");
+
+  const job = await prisma.dispatchJob.findUniqueOrThrow({ where: { id: dispatchId } });
+  const snap = {
+    state: fromDbToken(job.status) as ReturnType<typeof startDispatch>["state"],
+    custody: JSON.parse(job.custodyLog ?? "[]"),
+  };
+  const next = advanceDispatch(snap, fromDbToken(job.providerKind) as ProviderKind, job.providerRef ?? "");
+
+  await prisma.dispatchJob.update({
+    where: { id: dispatchId },
+    data: { status: toDbToken(next.state), custodyLog: JSON.stringify(next.custody) },
+  });
   revalidatePath(`/aog/${eventId}`);
 }
 

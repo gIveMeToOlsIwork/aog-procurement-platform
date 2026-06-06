@@ -5,5 +5,8 @@
   "description": "Framework-agnostic domain layer: types, AOG/procurement logic, and the FulfillmentProvider extensibility seam.",
   "type": "module",
   "main": "src/index.ts",
-  "types": "src/index.ts"
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  }
 }

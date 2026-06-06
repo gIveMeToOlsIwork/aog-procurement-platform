@@ -5,10 +5,12 @@ Services) operator, built **AOG-first** (Aircraft On Ground): find an airworthy 
 prove it's airworthy, and get it to a (often rural) base fast — then generalize to all
 company logistics, with **autonomous EVs/drones as a pluggable fulfillment provider**.
 
-> **Status: Phase 0 implemented and runnable** (procurement + AOG core). Later
-> phases — logistics dispatch, supplier integrations, autonomous EV/drone providers —
-> remain designed but not built. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-> for the full design and [`docs/ROADMAP.md`](docs/ROADMAP.md) for the build order.
+> **Status: Phases 0–1 implemented and runnable** — procurement + AOG core *and* the
+> logistics dispatch layer (provider routing, shipment tracking, chain of custody).
+> Supplier integrations and autonomous EV/drone providers remain designed but not
+> built (the autonomous providers already participate in routing but are gated). See
+> [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full design and
+> [`docs/ROADMAP.md`](docs/ROADMAP.md) for the build order.
 
 ## Quickstart
 
@@ -20,7 +22,14 @@ npm run dev               # http://localhost:3000
 ```
 
 Click **Declare AOG**, then walk the event: declare → request quotes → select quote →
-raise PO → approve → receive (with mandatory airworthiness certificate) → resolve.
+raise PO → approve → **dispatch (logistics router picks a provider; track shipment +
+chain of custody)** → receive (with mandatory airworthiness certificate) → resolve.
+
+Run the domain unit tests (no DB needed):
+
+```bash
+npm run test --workspace packages/core
+```
 
 ## Why this shape (and not an ERP)
 
@@ -54,14 +63,14 @@ fast iteration, and a testable domain core independent of the web framework.
 | Phase | What | State |
 | --- | --- | --- |
 | 0 | Procurement + AOG core | **implemented & runnable** (`apps/web`) |
-| 1 | Logistics dispatch layer | interface stubbed |
+| 1 | Logistics dispatch layer | **implemented** (`packages/core` + wired into `apps/web`) |
 | 2 | Supplier/marketplace integrations | designed |
 | 3 | Autonomous EV/drone providers | designed (provider stub present) |
 | 4 | Generalize beyond AOG | designed |
 
 ## Next step
 
-Phase 0 is done. The recommended next build is **Phase 1 — the logistics dispatch
-layer**: implement `FulfillmentProvider` + `ManualCourierProvider` (interface already
-stubbed in `packages/core`) and wire an approved PO to a tracked `DispatchJob`. See
-the [roadmap](docs/ROADMAP.md).
+Phases 0–1 are done. The recommended next build is **Phase 2 — supplier &
+marketplace integrations**: replace the simulated quoting with real RFQ broadcast and
+structured quote ingestion (e.g. an AOG parts network feed), plus lead-time/reliability
+scoring feeding supplier selection. See the [roadmap](docs/ROADMAP.md).

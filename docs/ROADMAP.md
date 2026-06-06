@@ -12,13 +12,15 @@ ships standalone value; nothing here requires the next phase to be worth running
 - **Done when:** create an AOG event and walk it to "part received & certified" with a
   full audit trail.
 
-## Phase 1 — Logistics dispatch layer
+## Phase 1 — Logistics dispatch layer  ✅ **done** (`packages/core` + `apps/web`)
 **Goal:** the part actually *moves*, tracked, with custody.
-- `FulfillmentProvider` interface (already stubbed in `packages/core`).
-- `ManualCourierProvider` + `HotShotProvider` + `DedicatedFlightProvider`.
+- `FulfillmentProvider` interface, implemented in `packages/core`.
+- `ManualCourierProvider` + `HotShotProvider` + `DedicatedFlightProvider` (operational);
+  `AutonomousEVProvider` + `DroneProvider` participate in routing but are Phase-3-gated.
 - `DispatchJob` lifecycle, live status, chain-of-custody record.
-- Logistics router: quote all eligible providers, pick best within SLA.
-- **Done when:** an AOG requisition produces a tracked dispatch to a base.
+- Logistics router: quote all eligible providers, pick soonest feasible ETA.
+- Provider-agnostic dispatch/custody state machine, unit-tested.
+- **Done when:** an AOG requisition produces a tracked dispatch to a base. ✓
 
 ## Phase 2 — Supplier & marketplace integrations
 **Goal:** stop typing; let the network find parts.

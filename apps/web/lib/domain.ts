@@ -36,3 +36,29 @@ export const CERT_LABELS: Record<CertType, string> = {
   EASA_FORM_1: "EASA Form 1",
   OEM_COC: "OEM Certificate of Conformance",
 };
+
+// --- Logistics / dispatch (Phase 1) ---------------------------------------
+// The DB stores dispatch state/provider as UPPER_SNAKE strings; @aog/core works
+// in lower_snake. These map between the two and provide display labels.
+
+export const PROVIDER_LABELS: Record<string, string> = {
+  MANUAL_COURIER: "Manual courier",
+  HOT_SHOT: "Hot-shot driver",
+  DEDICATED_FLIGHT: "Dedicated flight",
+  AUTONOMOUS_EV: "Autonomous EV",
+  DRONE: "Drone",
+};
+
+export const DISPATCH_STATUS_LABELS: Record<string, string> = {
+  QUOTED: "Quoted",
+  DISPATCHED: "Dispatched",
+  IN_TRANSIT: "In transit",
+  DELIVERED: "Delivered",
+  FAILED: "Failed",
+  CANCELLED: "Cancelled",
+};
+
+/** core (lower_snake) -> DB (UPPER_SNAKE) */
+export const toDbToken = (s: string): string => s.toUpperCase();
+/** DB (UPPER_SNAKE) -> core (lower_snake) */
+export const fromDbToken = (s: string): string => s.toLowerCase();

@@ -5,11 +5,9 @@
  * method — courier today, autonomous EV/drone tomorrow — implements this one
  * interface. Adding autonomy becomes "a new class implementing an existing
  * interface", not a rewrite.
- *
- * STATUS: interface + types only. Provider implementations are stubs.
  */
 
-import type { GeoPoint, PartShipmentSpec, ProviderKind } from "../domain/types.js";
+import type { GeoPoint, PartShipmentSpec, ProviderKind } from "../domain/types.ts";
 
 /** "Can you get this part there, how fast, how much?" */
 export interface DispatchRequest {
@@ -40,9 +38,12 @@ export interface DispatchOrder extends DispatchRequest {
 export interface DispatchHandle {
   providerId: string;
   externalRef: string;
+  dispatchedAt: Date;
+  etaAt: Date;
 }
 
 export type DispatchState =
+  | "quoted"
   | "dispatched"
   | "in_transit"
   | "delivered"
