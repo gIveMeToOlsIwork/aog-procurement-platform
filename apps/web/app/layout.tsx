@@ -15,7 +15,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <h1>
             <Link href="/">AOG Procurement &amp; Logistics</Link>
           </h1>
-          <span className="tag">Phase 0 · HEMS operator</span>
+          <nav className="nav">
+            <Link href="/">AOG events</Link>
+            <Link href="/planning">Planning</Link>
+            <Link href="/analytics">Analytics</Link>
+          </nav>
+          <span className="tag">HEMS operator · Phases 0–4</span>
         </header>
         <main>{children}</main>
       </body>

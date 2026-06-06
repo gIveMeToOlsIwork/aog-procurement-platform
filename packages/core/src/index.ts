@@ -48,3 +48,7 @@ export * from "./analytics/performance.ts";
 
 export { haversineKm } from "./util/geo.ts";
 export { invNormalCdf, zForServiceLevel } from "./util/stats.ts";
+
+// A reference scenario (illustrative sample data) shared by the runnable demo
+// and the web Phase-4 dashboards, so both narrate the same numbers.
+export { SAMPLE_NETWORK, SAMPLE_BASES, SAMPLE_PARTS, type SampleBase } from "./examples/network.ts";

@@ -32,7 +32,10 @@ header.site {
   background: var(--panel);
 }
 header.site h1 { font-size: 16px; margin: 0; }
-header.site .tag { color: var(--muted); font-size: 12px; }
+header.site .tag { color: var(--muted); font-size: 12px; margin-left: auto; }
+nav.nav { display: flex; gap: 14px; font-size: 13px; }
+nav.nav a { color: var(--muted); }
+nav.nav a:hover { color: var(--text); text-decoration: none; }
 
 main { max-width: 960px; margin: 0 auto; padding: 24px; }
 

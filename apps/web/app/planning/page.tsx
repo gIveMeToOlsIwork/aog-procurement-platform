@@ -1,0 +1,150 @@
+/**
+ * Planning dashboard (Phase 4) — predictive stocking & inter-base transfers.
+ *
+ * Reads the shared reference scenario from @aog/core and runs the *same*
+ * planReorders / recommendTransfers the unit tests and the CLI demo use. No
+ * database: this surface illustrates the logic on sample data, so it renders
+ * without a seed. A production build swaps SAMPLE_NETWORK for live stock,
+ * demand-history and supplier-lead-time projections — the functions don't change.
+ */
+
+import {
+  planReorders,
+  recommendTransfers,
+  zForServiceLevel,
+  SAMPLE_NETWORK,
+  SAMPLE_BASES,
+  SAMPLE_PARTS,
+} from "@aog/core";
+
+function baseLabel(id: string): string {
+  const b = SAMPLE_BASES[id];
+  return b ? `${id} · ${b.name}${b.rural ? " (rural)" : ""}` : id;
+}
+
+export default function PlanningDashboard() {
+  const { positions, demand, params, baseLocations } = SAMPLE_NETWORK;
+  const suggestions = planReorders(positions, demand, params);
+  const transfers = recommendTransfers(suggestions, baseLocations);
+
+  const triggered = suggestions.filter((s) => s.reorder);
+
+  return (
+    <>
+      <div className="row between">
+        <h2 style={{ margin: 0 }}>Predictive stocking &amp; transfers</h2>
+        <span className="badge warn">{triggered.length} below reorder point</span>
+      </div>
+      <p className="muted small" style={{ marginTop: 4 }}>
+        The cheapest dispatch is the one you never make. A stockout of a grounding part{" "}
+        <em>is</em> a future AOG — so hold enough stock to cover demand over the supplier&apos;s
+        lead time, and when one base is short, rebalance from another before buying new.
+      </p>
+
+      <h2>Reorder worklist</h2>
+      <div className="card" style={{ padding: 0 }}>
+        <table>
+          <thead>
+            <tr>
+              <th>Part</th>
+              <th>Base</th>
+              <th style={{ textAlign: "right" }}>On hand</th>
+              <th style={{ textAlign: "right" }}>Reorder pt</th>
+              <th style={{ textAlign: "right" }}>Order up-to</th>
+              <th style={{ textAlign: "right" }}>Suggest</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {suggestions.map((s) => (
+              <tr key={`${s.partNumber}@${s.baseId}`}>
+                <td>
+                  <strong>{s.partNumber}</strong>
+                  <div className="small muted">{SAMPLE_PARTS[s.partNumber]}</div>
+                </td>
+                <td className="small">{baseLabel(s.baseId)}</td>
+                <td style={{ textAlign: "right" }}>{s.position}</td>
+                <td style={{ textAlign: "right" }}>{s.reorderPoint}</td>
+                <td style={{ textAlign: "right" }}>{s.orderUpTo}</td>
+                <td style={{ textAlign: "right" }}>
+                  {s.suggestedOrderQty > 0 ? `${s.suggestedOrderQty}×` : "—"}
+                </td>
+                <td>
+                  <span className={`badge ${s.reorder ? "aog" : "ok"}`}>
+                    {s.reorder ? "below point" : "ok"}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Make the reorder point legible — show the safety-stock math, not a black box. */}
+      {triggered.map((s) => {
+        const p = params.find((x) => x.partNumber === s.partNumber)!;
+        const d = demand.find((x) => x.partNumber === s.partNumber && x.baseId === s.baseId)!;
+        const z = zForServiceLevel(p.serviceLevel);
+        return (
+          <div className="card small" key={`why-${s.partNumber}@${s.baseId}`}>
+            <strong>
+              Why reorder point = {s.reorderPoint} for {s.partNumber} @ {s.baseId}
+            </strong>
+            <div className="muted" style={{ marginTop: 6, lineHeight: 1.8 }}>
+              lead-time demand = {d.meanPerDay}/day × {p.leadTimeDays} d ={" "}
+              <strong>{s.leadTimeDemand}</strong>
+              <br />
+              safety stock = z({p.serviceLevel}) · σ {d.stdDevPerDay} · √{p.leadTimeDays} d ={" "}
+              {z.toFixed(2)} · {d.stdDevPerDay} · {Math.sqrt(p.leadTimeDays).toFixed(2)} →{" "}
+              <strong>{s.safetyStock}</strong>
+              <br />
+              reorder point = ⌈{s.leadTimeDemand} + {s.safetyStock}⌉ ={" "}
+              <strong>{s.reorderPoint}</strong> · on hand {s.position} ≤ {s.reorderPoint}: act now.
+            </div>
+          </div>
+        );
+      })}
+
+      <h2>Rebalance before you buy</h2>
+      {transfers.length === 0 ? (
+        <div className="card muted">No movable surplus anywhere — every shortfall must be purchased.</div>
+      ) : (
+        transfers.map((t, i) => {
+          const need = suggestions.find(
+            (s) => s.partNumber === t.partNumber && s.baseId === t.toBaseId,
+          )!;
+          const moved = transfers
+            .filter((x) => x.partNumber === t.partNumber && x.toBaseId === t.toBaseId)
+            .reduce((sum, x) => sum + x.quantity, 0);
+          const residual = need.suggestedOrderQty - moved;
+          return (
+            <div className="card" key={i}>
+              <div className="row between">
+                <strong>
+                  {t.partNumber} · {SAMPLE_PARTS[t.partNumber]}
+                </strong>
+                <span className="badge ok">transfer {t.quantity}×</span>
+              </div>
+              <div className="small muted" style={{ marginTop: 6 }}>
+                Move <strong>{t.quantity}×</strong> from {baseLabel(t.fromBaseId)} →{" "}
+                {baseLabel(t.toBaseId)} · {t.distanceKm} km
+                {residual > 0 && (
+                  <>
+                    {" "}
+                    · residual <strong>{residual}×</strong> → routine PO (no aircraft down:{" "}
+                    <span className="badge ok">ROUTINE</span>, not AOG)
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })
+      )}
+      <p className="muted small">
+        A transfer is just a dispatch leg the Phase 1–3 router already runs; a base only gives up
+        stock above its <em>own</em> order-up-to level, and deficits pull from the nearest surplus
+        base first.
+      </p>
+    </>
+  );
+}

@@ -55,7 +55,11 @@ ships standalone value; nothing here requires the next phase to be worth running
   spend by supplier/base/category/priority (incl. the AOG-premium share), on-time
   rate + AOG-resolution time, and per-provider cost-per-leg (the autonomy
   crossover scoreboard). All unit-tested.
-- ☐ Wire the above into `apps/web` (planning + analytics dashboards).
+- ◐ `apps/web` planning + analytics dashboards (`/planning`, `/analytics`) render
+  the logic on a shared reference scenario (`packages/core/src/examples`); a
+  runnable CLI worked example (`npm run demo:phase4`) and `docs/PHASE4.md` make
+  the reasoning legible without standing up the app. Remaining: feed the
+  dashboards from live Prisma stock / demand-history / delivered-leg tables.
 - ☐ Optional integration with an adopted ERP (e.g. ERPNext) as system of record.
 - **Core done when:** reorder/transfer suggestions and spend/SLA/fleet rollups
   compute from flat records, fully unit-tested. ✓
