@@ -13,6 +13,9 @@ dist/
 *.db
 prisma/dev.db*
 
+# erp pilot harness output
+scripts/erp-pilot/*.log
+
 # editor / os
 .DS_Store
 .idea/

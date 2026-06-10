@@ -248,6 +248,55 @@ test("runSync gates a PO on its line items, not just its supplier", async () => 
   assert.deepEqual(connector.pushed.map((d) => d.kind), ["supplier", "item"]);
 });
 
+test("runSync does not gate on a failed UPDATE of a dependency that already exists in the ERP", async () => {
+  const connector = fakeConnector((doc) =>
+    doc.kind === "supplier"
+      ? { status: "failed", error: "417 stale content rejected" }
+      : { status: "created", externalId: "EXT-OK" },
+  );
+  // Supplier and item already live in the ERP from a prior run; the supplier's
+  // content drifted (update planned) while the PO is new.
+  const state = new Map<string, ErpSyncState>([
+    [syncKey(SUPPLIER), { externalId: "SUP-EXT", docHash: "deadbeef" }],
+    [syncKey(ITEM), { externalId: "ITEM-EXT", docHash: hashDoc(ITEM) }],
+  ]);
+  const results = await runSync(
+    connector,
+    [
+      { doc: SUPPLIER, action: "update" },
+      { doc: PO, action: "create" },
+    ],
+    state,
+  );
+  assert.equal(results[0].status, "failed"); // the stale supplier update itself
+  // The supplier document still exists ERP-side, so the PO's link validates.
+  assert.equal(results[1].status, "created");
+});
+
+test("runSync never dependency-gates a skip — its content is already in the ERP", async () => {
+  const connector = fakeConnector(() => ({ status: "failed", error: "417 rejected" }));
+  const state = new Map<string, ErpSyncState>([
+    [syncKey(SUPPLIER), { externalId: "SUP-EXT", docHash: "deadbeef" }],
+    [syncKey(ITEM), { externalId: "ITEM-EXT", docHash: hashDoc(ITEM) }],
+    [syncKey(PO), { externalId: "PO-EXT", docHash: hashDoc(PO) }],
+  ]);
+  const results = await runSync(
+    connector,
+    [
+      { doc: SUPPLIER, action: "update" }, // fails
+      { doc: PO, action: "skip" }, // unchanged in the ERP — must stay skipped
+    ],
+    state,
+  );
+  assert.equal(results[0].status, "failed");
+  assert.deepEqual(results[1], {
+    localId: "po-1",
+    kind: "purchase_order",
+    status: "skipped",
+    externalId: "PO-EXT",
+  });
+});
+
 test("runSync passes the prior sync state through to connector.push on update", async () => {
   const connector = fakeConnector(() => ({ status: "updated", externalId: "SUP-EXT" }));
   const prior: ErpSyncState = { externalId: "SUP-EXT", docHash: "deadbeef" };

@@ -31,7 +31,9 @@ track shipment + chain of custody)** → receive (with mandatory airworthiness
 certificate) → resolve. Then visit **/aog** (the event list), **/planning**
 (reorder points + transfers), **/analytics** (spend, SLA, cost-per-leg by
 provider), and **/erp** (sync state of the outbound ERPNext mirror — inert until
-configured, see [`docs/ERP.md`](docs/ERP.md)).
+configured, see [`docs/ERP.md`](docs/ERP.md)). To watch the ERP mirror work end
+to end without an ERPNext deployment, run `npm run pilot:erp` — an isolated
+rehearsal against a Frappe-API-shaped stub.
 
 Run the domain unit tests (no DB needed):
 
@@ -87,8 +89,10 @@ fast iteration, and a testable domain core independent of the web framework.
 All five roadmap phases are built. What's deliberately *not* done yet — the honest
 list, drawn from the risks the roadmap has tracked from day one:
 
-- **Pilot against a live ERPNext instance.** The connector is tested against
-  ERPNext's documented REST shape, not a running deployment ([details](docs/ERP.md)).
+- **Pilot against a live ERPNext instance.** The pipeline is rehearsed end to
+  end against a Frappe-shaped stub (`npm run pilot:erp`) and a provisioning
+  script readies a stock instance (`npm run pilot:erp:provision`); what remains
+  is running both against a live deployment ([details](docs/ERP.md)).
 - **Inbound ERP reconciliation.** The mirror is push-only; the ERP is informed,
   never authoritative over operations. Backflow (payment status, ERP-side edits)
   is a future, separate decision.

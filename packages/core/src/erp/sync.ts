@@ -114,12 +114,17 @@ function dependencyKeys(doc: ErpDoc): string[] {
  * unlike gatherQuotes, where every connector is independent).
  *
  *  - "skip" entries never touch the connector; they echo the known externalId.
- *  - A dependant whose dependency *failed earlier in this run* is failed
- *    without being pushed, so the cascade is explicit, not an ERP 4xx.
- *  - A dependency counts as satisfied when it was skipped/created/updated in
- *    this run, or when prior state already holds its externalId. A dependency
- *    nobody has ever heard of (not in the plan, not in state) fails the
- *    dependant too — pushing it would only bounce off the ERP.
+ *    They are also never dependency-gated: skip means this exact content is
+ *    already in the ERP, so nothing about a dependency's push this run can
+ *    invalidate it.
+ *  - Dependency gating asks one question: does the dependency EXIST in the
+ *    ERP? Satisfied by prior state holding its externalId, or by a
+ *    created/updated/skipped outcome this run. A failed *create* of a
+ *    never-pushed dependency blocks the dependant ("dependency failed" — the
+ *    ERP would bounce the link); but a failed *update* of a dependency that
+ *    already exists does not — the document is there, merely stale, and the
+ *    dependant's link still validates. A dependency nobody has ever heard of
+ *    (not in the plan, not in state) blocks too ("dependency missing").
  *  - A connector throw is converted into a failed result; one bad document
  *    must not abort the rest of the run.
  */
@@ -129,41 +134,20 @@ export async function runSync(
   state: ReadonlyMap<string, ErpSyncState>,
 ): Promise<ErpPushResult[]> {
   const results: ErpPushResult[] = [];
-  /** Outcome of each document handled so far in this run, by sync key. */
+  /**
+   * Outcome of each document handled so far in this run, by sync key.
+   * Existence is monotonic: once a doc succeeded (created/updated/skipped) it
+   * exists ERP-side, so a later failed duplicate entry in a hand-built plan
+   * must not overwrite that and re-block dependants.
+   */
   const outcomes = new Map<string, ErpPushResult["status"]>();
+  const recordOutcome = (key: string, status: ErpPushResult["status"]) => {
+    const prev = outcomes.get(key);
+    if (prev === undefined || prev === "failed") outcomes.set(key, status);
+  };
 
   for (const { doc, action } of plan) {
     const key = syncKey(doc);
-
-    let blocked: ErpPushResult | undefined;
-    for (const depKey of dependencyKeys(doc)) {
-      const ranStatus = outcomes.get(depKey);
-      const satisfiedByRun = ranStatus !== undefined && ranStatus !== "failed";
-      const satisfiedByState = state.get(depKey)?.externalId !== undefined;
-      if (ranStatus === "failed") {
-        blocked = {
-          localId: doc.localId,
-          kind: doc.kind,
-          status: "failed",
-          error: `dependency failed: ${depKey}`,
-        };
-        break;
-      }
-      if (!satisfiedByRun && !satisfiedByState) {
-        blocked = {
-          localId: doc.localId,
-          kind: doc.kind,
-          status: "failed",
-          error: `dependency missing: ${depKey} (not in plan or prior sync state)`,
-        };
-        break;
-      }
-    }
-    if (blocked) {
-      results.push(blocked);
-      outcomes.set(key, blocked.status);
-      continue;
-    }
 
     if (action === "skip") {
       const result: ErpPushResult = {
@@ -173,7 +157,32 @@ export async function runSync(
         externalId: state.get(key)?.externalId,
       };
       results.push(result);
-      outcomes.set(key, result.status);
+      recordOutcome(key, result.status);
+      continue;
+    }
+
+    let blocked: ErpPushResult | undefined;
+    for (const depKey of dependencyKeys(doc)) {
+      // Exists ERP-side already, or was pushed/confirmed earlier this run —
+      // a failed *update* still leaves the document there for links to hit.
+      const existsInErp = state.get(depKey)?.externalId !== undefined;
+      const ranStatus = outcomes.get(depKey);
+      const pushedThisRun = ranStatus !== undefined && ranStatus !== "failed";
+      if (existsInErp || pushedThisRun) continue;
+      blocked = {
+        localId: doc.localId,
+        kind: doc.kind,
+        status: "failed",
+        error:
+          ranStatus === "failed"
+            ? `dependency failed: ${depKey}`
+            : `dependency missing: ${depKey} (not in plan or prior sync state)`,
+      };
+      break;
+    }
+    if (blocked) {
+      results.push(blocked);
+      recordOutcome(key, blocked.status);
       continue;
     }
 
@@ -190,7 +199,7 @@ export async function runSync(
       };
     }
     results.push(result);
-    outcomes.set(key, result.status);
+    recordOutcome(key, result.status);
   }
 
   return results;

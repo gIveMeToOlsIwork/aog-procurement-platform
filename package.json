@@ -18,7 +18,9 @@
     "db:push": "prisma db push",
     "db:seed": "node prisma/seed.mjs",
     "db:reset": "prisma db push --force-reset && npm run db:seed",
-    "setup": "npm run db:generate && npm run db:push && npm run db:seed"
+    "setup": "npm run db:generate && npm run db:push && npm run db:seed",
+    "pilot:erp": "node scripts/erp-pilot/run.mjs",
+    "pilot:erp:provision": "node scripts/erp-pilot/provision.mjs"
   },
   "prisma": {
     "seed": "node prisma/seed.mjs"
