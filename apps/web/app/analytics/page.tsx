@@ -32,26 +32,64 @@ export default async function AnalyticsDashboard() {
 
   const priorities: Array<"AOG" | "CRITICAL" | "ROUTINE"> = ["AOG", "CRITICAL", "ROUTINE"];
   const suppliers = Object.entries(spend.bySupplier).sort((a, b) => b[1] - a[1]);
+  const cheapest = fleet[0];
 
   return (
     <>
       <div className="row between">
         <h2 style={{ margin: 0 }}>Spend, SLA &amp; fleet economics</h2>
-        <span className="row" style={{ gap: 8 }}>
-          {source === "sample" && (
-            <span className="badge" title="Database has no stock yet — showing the reference scenario">
-              sample data
-            </span>
-          )}
-          <span className="badge aog">AOG premium {pct(spend.aogSpendShare)}</span>
-        </span>
+        {source === "sample" && (
+          <span className="badge" title="Database has no stock yet — showing the reference scenario">
+            sample data
+          </span>
+        )}
       </div>
       <p className="muted small" style={{ marginTop: 4 }}>
         Once logistics runs company-wide the questions turn managerial: where does spend
         concentrate, are we hitting SLAs, and which provider is genuinely cheapest per leg?
       </p>
 
-      <h2>Spend by priority — {money(spend.totalSpend)} over {spend.orderCount} lines</h2>
+      <div className="grid">
+        <div className="stat accent">
+          <div className="stat-label">Total spend</div>
+          <div className="stat-value">{money(spend.totalSpend)}</div>
+          <div className="stat-sub">over {spend.orderCount} lines</div>
+        </div>
+        <div className="stat aog">
+          <div className="stat-label">AOG premium</div>
+          <div className="stat-value">{pct(spend.aogSpendShare)}</div>
+          <div className="stat-sub">share of spend at AOG priority</div>
+        </div>
+        {/* "—" rather than a warn-tinted 0% before any leg has delivered — matches the overview tile. */}
+        <div className={`stat ${sla.delivered > 0 && sla.onTimeRate < 0.9 ? "warn" : "ok"}`}>
+          <div className="stat-label">On-time rate</div>
+          <div className="stat-value">{sla.delivered > 0 ? pct(sla.onTimeRate) : "—"}</div>
+          <div className="stat-sub">
+            {sla.delivered > 0 ? `${sla.breaches} breach(es)` : "no delivered legs yet"}
+          </div>
+        </div>
+        <div className="stat">
+          <div className="stat-label">Mean resolution</div>
+          <div className="stat-value">{sla.avgResolutionHours} h</div>
+          <div className="stat-sub">declared → delivered, all legs</div>
+        </div>
+        <div className="stat">
+          <div className="stat-label">Legs delivered</div>
+          <div className="stat-value">
+            {sla.delivered}/{sla.total}
+          </div>
+          <div className="stat-sub">timing over delivered only</div>
+        </div>
+        {cheapest && (
+          <div className="stat ok">
+            <div className="stat-label">Cheapest / leg</div>
+            <div className="stat-value">{money(cheapest.avgCostPerDelivery)}</div>
+            <div className="stat-sub">{PROVIDER_LABELS[cheapest.provider] ?? cheapest.provider}</div>
+          </div>
+        )}
+      </div>
+
+      <h2>Spend by priority</h2>
       <div className="card">
         {priorities.map((k) => {
           const share = spend.totalSpend ? spend.byPriority[k] / spend.totalSpend : 0;
@@ -104,29 +142,6 @@ export default async function AnalyticsDashboard() {
             ))}
           </tbody>
         </table>
-      </div>
-
-      <h2>SLA performance</h2>
-      <div className="row" style={{ gap: 12 }}>
-        <div className="card" style={{ flex: 1, minWidth: 150 }}>
-          <div className="muted small">On-time rate</div>
-          <div style={{ fontSize: 26, fontWeight: 700, color: sla.onTimeRate >= 0.9 ? "var(--ok)" : "var(--warn)" }}>
-            {pct(sla.onTimeRate)}
-          </div>
-          <div className="small muted">{sla.breaches} breach(es)</div>
-        </div>
-        <div className="card" style={{ flex: 1, minWidth: 150 }}>
-          <div className="muted small">Mean resolution (all legs)</div>
-          <div style={{ fontSize: 26, fontWeight: 700 }}>{sla.avgResolutionHours} h</div>
-          <div className="small muted">declared → delivered</div>
-        </div>
-        <div className="card" style={{ flex: 1, minWidth: 150 }}>
-          <div className="muted small">Legs delivered</div>
-          <div style={{ fontSize: 26, fontWeight: 700 }}>
-            {sla.delivered}/{sla.total}
-          </div>
-          <div className="small muted">timing over delivered only</div>
-        </div>
       </div>
 
       <h2>Cost per delivered leg — the autonomy-crossover scoreboard</h2>

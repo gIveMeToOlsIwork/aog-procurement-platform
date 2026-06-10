@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NavLinks } from "./nav-links";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,12 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <h1>
             <Link href="/">AOG Procurement &amp; Logistics</Link>
           </h1>
-          <nav className="nav">
-            <Link href="/">AOG events</Link>
-            <Link href="/planning">Planning</Link>
-            <Link href="/analytics">Analytics</Link>
-            <Link href="/erp">ERP</Link>
-          </nav>
+          <NavLinks />
           <span className="tag">HEMS operator · Phases 0–4</span>
         </header>
         <main>{children}</main>

@@ -1,21 +1,38 @@
+/* Design system — dark, calm, operational. Motion is subtle and always
+   opt-out via prefers-reduced-motion. Class vocabulary:
+     layout:  .row .between .grid .grid.wide
+     surfaces:.card .stat (KPI tile; a.stat/a.card = interactive, hover-lift)
+     text:    .muted .small
+     status:  .badge[.ok|.warn|.aog][.pulse]  .step[.done|.current]
+*/
+
 :root {
-  --bg: #0f1115;
-  --panel: #171a21;
-  --panel-2: #1f242d;
-  --border: #2a313c;
-  --text: #e6e9ef;
-  --muted: #99a2b2;
+  --bg: #0e1014;
+  --panel: #161a21;
+  --panel-2: #1e242e;
+  --border: #29303c;
+  --border-bright: #3b4554;
+  --text: #e8ebf1;
+  --muted: #9aa3b4;
   --accent: #4f9cff;
+  --accent-soft: rgba(79, 156, 255, 0.12);
   --aog: #ff5d5d;
   --ok: #46d39a;
   --warn: #ffc24b;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-lift: 0 8px 28px rgba(0, 0, 0, 0.4);
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: var(--bg);
+  /* Faint accent glow up top — depth without distraction. */
+  background:
+    radial-gradient(1100px 500px at 85% -10%, rgba(79, 156, 255, 0.07), transparent 60%),
+    var(--bg);
   color: var(--text);
   font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
 }
@@ -23,40 +40,154 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
+/* --- Header / nav ---------------------------------------------------------- */
+
 header.site {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: baseline;
   gap: 16px;
-  padding: 16px 24px;
+  padding: 14px 24px;
   border-bottom: 1px solid var(--border);
-  background: var(--panel);
+  background: rgba(22, 26, 33, 0.82); /* var(--panel) at ~82% */
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 header.site h1 { font-size: 16px; margin: 0; }
+header.site h1 a { color: var(--text); }
+header.site h1 a:hover { text-decoration: none; color: var(--accent); }
 header.site .tag { color: var(--muted); font-size: 12px; margin-left: auto; }
-nav.nav { display: flex; gap: 14px; font-size: 13px; }
-nav.nav a { color: var(--muted); }
-nav.nav a:hover { color: var(--text); text-decoration: none; }
 
-main { max-width: 960px; margin: 0 auto; padding: 24px; }
+nav.nav { display: flex; gap: 4px; font-size: 13px; }
+nav.nav a {
+  color: var(--muted);
+  padding: 4px 10px;
+  border-radius: 999px;
+  transition: color 0.18s var(--ease), background 0.18s var(--ease);
+}
+nav.nav a:hover { color: var(--text); text-decoration: none; background: var(--panel-2); }
+nav.nav a.active { color: var(--text); background: var(--accent-soft); }
+
+main { max-width: 1100px; margin: 0 auto; padding: 24px; }
 
 h2 { font-size: 18px; margin: 24px 0 12px; }
 
-.card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px;
-  margin-bottom: 12px;
+/* --- Entrance motion -------------------------------------------------------
+   Page sections rise in once on load; grid children stagger slightly. Cheap
+   (compositor-only properties), and fully disabled under reduced motion. */
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
 }
+
+/* `backwards` (not `both`): hidden through the stagger delay, but released
+   after finishing so hover transforms aren't pinned by a forwards fill. */
+main > * { animation: rise 0.4s var(--ease) backwards; }
+main > *:nth-child(2) { animation-delay: 0.05s; }
+main > *:nth-child(3) { animation-delay: 0.1s; }
+main > *:nth-child(4) { animation-delay: 0.15s; }
+main > *:nth-child(5) { animation-delay: 0.2s; }
+main > *:nth-child(n + 6) { animation-delay: 0.25s; }
+
+.grid > * { animation: rise 0.4s var(--ease) backwards; }
+.grid > *:nth-child(1) { animation-delay: 0.05s; }
+.grid > *:nth-child(2) { animation-delay: 0.09s; }
+.grid > *:nth-child(3) { animation-delay: 0.13s; }
+.grid > *:nth-child(4) { animation-delay: 0.17s; }
+.grid > *:nth-child(5) { animation-delay: 0.21s; }
+.grid > *:nth-child(6) { animation-delay: 0.25s; }
+.grid > *:nth-child(n + 7) { animation-delay: 0.29s; }
+
+/* --- Layout utilities ------------------------------------------------------ */
 
 .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .between { justify-content: space-between; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 
+/* Dashboard grid: KPI tiles by default, .wide for content-bearing panels. */
+.grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  margin: 14px 0;
+}
+.grid.wide { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+
+/* --- Surfaces --------------------------------------------------------------- */
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow);
+  transition: border-color 0.2s var(--ease), transform 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
+}
+.grid .card { margin-bottom: 0; }
+
+/* Interactive surfaces lift on hover; static ones stay put. */
+a.card { display: block; color: inherit; }
+a.card:hover,
+a.stat:hover {
+  text-decoration: none;
+  transform: translateY(-2px);
+  border-color: var(--border-bright);
+  box-shadow: var(--shadow-lift);
+}
+
+/* KPI stat tile */
+.stat {
+  display: block;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--shadow);
+  color: inherit;
+  transition: border-color 0.2s var(--ease), transform 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
+}
+.stat-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  margin-top: 6px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.stat-sub { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.stat.accent .stat-value { color: var(--accent); }
+.stat.ok .stat-value { color: var(--ok); }
+.stat.warn .stat-value { color: var(--warn); }
+.stat.aog .stat-value { color: var(--aog); }
+
+/* --- Tables ------------------------------------------------------------------ */
+
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+tbody tr { transition: background 0.15s var(--ease); }
+tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+tbody tr:last-child td { border-bottom: none; }
+
+/* --- Badges & steps ----------------------------------------------------------- */
 
 .badge {
   display: inline-block;
@@ -66,10 +197,33 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: upp
   font-weight: 600;
   border: 1px solid var(--border);
   background: var(--panel-2);
+  transition: border-color 0.2s var(--ease);
 }
 .badge.aog { color: var(--aog); border-color: var(--aog); }
 .badge.ok { color: var(--ok); border-color: var(--ok); }
 .badge.warn { color: var(--warn); border-color: var(--warn); }
+
+/* Opt-in heartbeat for genuinely urgent states (e.g. an OPEN AOG event). */
+@keyframes heartbeat {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 93, 93, 0.35); }
+  50% { box-shadow: 0 0 0 5px rgba(255, 93, 93, 0); }
+}
+.badge.pulse { animation: heartbeat 2.2s var(--ease) infinite; }
+
+.steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+.step {
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  transition: color 0.2s var(--ease), border-color 0.2s var(--ease),
+    background 0.2s var(--ease);
+}
+.step.done { color: var(--ok); border-color: var(--ok); }
+.step.current { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+/* --- Forms ---------------------------------------------------------------------- */
 
 label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
 input, select {
@@ -80,6 +234,12 @@ input, select {
   border-radius: 8px;
   color: var(--text);
   font: inherit;
+  transition: border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+input:focus, select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 button {
@@ -91,11 +251,24 @@ button {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: filter 0.15s var(--ease), transform 0.15s var(--ease),
+    box-shadow 0.2s var(--ease);
 }
 button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
-button:hover { filter: brightness(1.05); }
+button:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); box-shadow: var(--shadow-lift); }
+button:active:not(:disabled) { transform: translateY(0) scale(0.98); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
 
-.steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
-.step { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
-.step.done { color: var(--ok); border-color: var(--ok); }
-.step.current { color: var(--accent); border-color: var(--accent); background: #11233f; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* --- Reduced motion ---------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important; /* else content sits hidden through stagger delays */
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

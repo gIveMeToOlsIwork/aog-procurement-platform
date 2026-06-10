@@ -45,7 +45,7 @@ export default async function ErpDashboard() {
             </span>
           )}
           <span className={`badge ${pending > 0 ? "warn" : "ok"}`}>{pending} pending</span>
-          {failures.length > 0 && <span className="badge aog">{failures.length} failed</span>}
+          {failures.length > 0 && <span className="badge aog pulse">{failures.length} failed</span>}
         </span>
       </div>
       <p className="muted small" style={{ marginTop: 4 }}>
@@ -54,6 +54,31 @@ export default async function ErpDashboard() {
         an outbound, idempotent push: each supplier, item, purchase order and receipt is hashed, and
         only documents whose content drifted since the last successful push go over the wire.
       </p>
+
+      <div className="grid">
+        <div className="stat accent">
+          <div className="stat-label">Documents in scope</div>
+          <div className="stat-value">{total}</div>
+          <div className="stat-sub">suppliers, items, POs, receipts</div>
+        </div>
+        <div className="stat ok">
+          <div className="stat-label">Synced</div>
+          <div className="stat-value">{synced}</div>
+          <div className="stat-sub">hash matches last push</div>
+        </div>
+        <div className={`stat ${pending > 0 ? "warn" : "ok"}`}>
+          <div className="stat-label">Pending</div>
+          <div className="stat-value">{pending}</div>
+          <div className="stat-sub">new or drifted since last push</div>
+        </div>
+        <div className={`stat ${failures.length > 0 ? "aog" : "ok"}`}>
+          <div className="stat-label">Failed</div>
+          <div className="stat-value">{failures.length}</div>
+          <div className="stat-sub">
+            {failures.length > 0 ? "retried on next sync" : "no push failures"}
+          </div>
+        </div>
+      </div>
 
       {!configured && (
         <div className="card">

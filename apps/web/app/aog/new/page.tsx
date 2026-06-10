@@ -14,9 +14,13 @@ export default async function NewAogPage() {
   return (
     <>
       <p className="small">
-        <Link href="/">← Dashboard</Link>
+        <Link href="/aog">← AOG events</Link>
       </p>
       <h2>Declare AOG event</h2>
+      <p className="muted small" style={{ marginTop: 4 }}>
+        Declaring opens an AOG event for the grounded aircraft and raises a requisition for the
+        required part — sourcing, approval and dispatch then continue from the event page.
+      </p>
       <div className="card">
         <form action={declareAog}>
           <label htmlFor="aircraftId">Aircraft (grounded)</label>

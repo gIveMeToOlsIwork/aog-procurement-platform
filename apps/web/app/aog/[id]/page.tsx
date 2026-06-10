@@ -118,20 +118,56 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
   return (
     <>
       <p className="small">
-        <Link href="/">← Dashboard</Link>
+        <Link href="/aog">← AOG events</Link>
       </p>
 
       <div className="row between">
         <h2 style={{ margin: 0 }}>
           {event.aircraft.tailNumber} · {event.aircraft.type}
         </h2>
-        <span className={`badge ${event.status === "RESOLVED" ? "ok" : "aog"}`}>{event.status}</span>
+        <span
+          className={`badge ${event.status === "RESOLVED" ? "ok" : "aog"}${
+            event.status === "OPEN" || event.status === "SOURCING" ? " pulse" : ""
+          }`}
+        >
+          {event.status}
+        </span>
       </div>
-      <p className="small muted">
-        {event.base.name}
-        {event.base.isRural ? " (rural last-mile)" : ""} · declared by {event.declaredBy.name} ·{" "}
-        {event.melReference ? `MEL ${event.melReference} · ` : ""}priority {event.priority}
-      </p>
+
+      <div className="grid">
+        <div className={`stat ${event.priority === "AOG" ? "aog" : "warn"}`}>
+          <div className="stat-label">Priority</div>
+          <div className="stat-value">{event.priority}</div>
+          <div className="stat-sub">
+            {event.melReference ? `MEL ${event.melReference}` : "no MEL reference"}
+          </div>
+        </div>
+        <div className="stat">
+          <div className="stat-label">Base</div>
+          <div className="stat-value" style={{ fontSize: 20 }}>
+            {event.base.name}
+          </div>
+          {event.base.isRural && <div className="stat-sub">rural last-mile</div>}
+        </div>
+        {req && (
+          <div className="stat accent">
+            <div className="stat-label">Required part</div>
+            <div className="stat-value" style={{ fontSize: 20 }}>
+              {req.part.partNumber}
+            </div>
+            <div className="stat-sub">{req.quantity}× needed</div>
+          </div>
+        )}
+        <div className="stat">
+          <div className="stat-label">Declared</div>
+          <div className="stat-value" style={{ fontSize: 20 }}>
+            {event.declaredAt.toLocaleTimeString()}
+          </div>
+          <div className="stat-sub">
+            {event.declaredAt.toLocaleDateString()} · by {event.declaredBy.name}
+          </div>
+        </div>
+      </div>
 
       <div className="steps">
         {STEPS.map((s) => (

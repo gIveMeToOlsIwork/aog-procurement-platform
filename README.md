@@ -23,12 +23,15 @@ npm run setup             # prisma generate + db push + seed
 npm run dev               # http://localhost:3000
 ```
 
-Click **Declare AOG**, then walk the event: declare → request quotes → select quote →
-raise PO → approve → **dispatch (logistics router picks a provider; track shipment +
-chain of custody)** → receive (with mandatory airworthiness certificate) → resolve.
-Then visit the dashboards: **/planning** (reorder points + transfers), **/analytics**
-(spend, SLA, cost-per-leg by provider), and **/erp** (sync state of the outbound
-ERPNext mirror — inert until configured, see [`docs/ERP.md`](docs/ERP.md)).
+The home page is an **operations overview** — a KPI grid (active AOG, reorder
+alerts, transfers, on-time rate, spend, ERP sync posture) deep-linking into each
+surface. Click **Declare AOG**, then walk the event: declare → request quotes →
+select quote → raise PO → approve → **dispatch (logistics router picks a provider;
+track shipment + chain of custody)** → receive (with mandatory airworthiness
+certificate) → resolve. Then visit **/aog** (the event list), **/planning**
+(reorder points + transfers), **/analytics** (spend, SLA, cost-per-leg by
+provider), and **/erp** (sync state of the outbound ERPNext mirror — inert until
+configured, see [`docs/ERP.md`](docs/ERP.md)).
 
 Run the domain unit tests (no DB needed):
 
