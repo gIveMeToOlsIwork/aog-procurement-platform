@@ -6,9 +6,11 @@
 > and interactive web dashboards (`apps/web` → **/planning**, **/analytics**).
 > Both render the *same* reference scenario
 > ([`packages/core/src/examples/network.ts`](../packages/core/src/examples/network.ts))
-> through the *same* `@aog/core` functions. The remaining step is swapping that
-> sample scenario for live Prisma-backed stock / demand-history / delivered-leg
-> data — the functions don't change.
+> through the *same* `@aog/core` functions. The dashboards now feed from live
+> Prisma-backed stock / demand-history / delivered-leg data when present
+> (`apps/web/lib/network.ts`), falling back to the reference scenario on an
+> empty database — the functions didn't change. The phase's final bullet, the
+> outbound ERP system-of-record mirror, is described in [`docs/ERP.md`](ERP.md).
 
 Phases 0–3 make the platform good at a *reaction*: an aircraft is grounded, find
 the airworthy part, prove it, move it, install it. That is the sharp, life-saving

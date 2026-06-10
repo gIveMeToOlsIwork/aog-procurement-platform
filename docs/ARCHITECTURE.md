@@ -1,9 +1,10 @@
 # AOG Procurement & Logistics Platform — Architecture
 
-> Status: **Phases 0–1 implemented** — procurement + AOG core (`apps/web`) and the
-> logistics dispatch layer (`packages/core`: real providers, router, and a
-> provider-agnostic dispatch/custody state machine, wired into the app). Autonomous
-> EV/drone providers exist and participate in routing but are gated until Phase 3.
+> Status: **Phases 0–4 implemented** — procurement + AOG core, the logistics
+> dispatch layer, supplier/marketplace sourcing, autonomous EV/drone providers
+> (operational behind the same seam, regulatory-gated per jurisdiction), and the
+> beyond-AOG layer: predictive stocking, inter-base transfers, spend/SLA/fleet
+> analytics, and an outbound ERP system-of-record mirror ([`docs/ERP.md`](ERP.md)).
 > This document is the source of truth for *what* we are building and *why*.
 
 ## 1. The problem, stated plainly

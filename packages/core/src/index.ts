@@ -46,6 +46,18 @@ export * from "./analytics/types.ts";
 export * from "./analytics/spend.ts";
 export * from "./analytics/performance.ts";
 
+// ERP system-of-record mirror (Phase 4): outbound, idempotent, hash-based sync
+// to an adopted ERP via the ErpConnector seam (ERPNext is the reference).
+export * from "./erp/types.ts";
+export * from "./erp/connector.ts";
+export * from "./erp/sync.ts";
+export {
+  ERPNextConnector,
+  erpConnectorFromEnv,
+  toErpNextPayload,
+  type ERPNextConfig,
+} from "./erp/connectors/erpnext.ts";
+
 export { haversineKm } from "./util/geo.ts";
 export { invNormalCdf, zForServiceLevel } from "./util/stats.ts";
 

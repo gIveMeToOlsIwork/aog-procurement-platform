@@ -36,14 +36,23 @@ ships standalone value; nothing here requires the next phase to be worth running
 - **Done when:** an RFQ returns ranked quotes from internal + marketplace sources
   with a recommendation shown in the UI. ✓
 
-## Phase 3 — Autonomous fulfillment
+## Phase 3 — Autonomous fulfillment  ✅ **done** (`packages/core`)
 **Goal:** the original vision — autonomous EVs/drones as just-another-provider.
-- `AutonomousEVProvider`, `DroneProvider` backed by vendor autonomy APIs.
-- Telemetry-driven tracking + custody (no human courier to vouch).
-- Routing/optimization across mixed provider fleets and payload/range limits.
-- Regulatory gating per jurisdiction (road autonomy, drone BVLOS).
+- `AutonomousEVProvider` + `DroneProvider` operational behind the same
+  `FulfillmentProvider` seam, on a vendor-API-shaped adapter layer
+  (`fulfillment/providers/_autonomy.ts`); the router treats both as
+  just-another-provider across mixed fleets and payload/range limits.
+- Telemetry-driven tracking + custody: with no human courier to vouch, custody
+  events are emitted by the *vehicle* and `track()` derives position + custody
+  from telemetry.
+- Regulatory gating per jurisdiction (road autonomy, drone BVLOS) via
+  `fulfillment/regulatory.ts` — quotes now pass against range, payload, *and*
+  law; constructor-injected approved regions keep providers visible but inert
+  until a jurisdiction is cleared. Unit-tested.
+- **Done when:** an autonomous provider wins a routed dispatch and completes it
+  with telemetry custody, while ungated jurisdictions exclude it. ✓
 
-## Phase 4 — Generalize beyond AOG  ◐ **core logic done** (`packages/core`)
+## Phase 4 — Generalize beyond AOG  ✅ **done** (`packages/core` + `apps/web`)
 **Goal:** "for all company logistics", as the EV economics improve.
 - ✅ Predictive stocking / reorder points to *prevent* AOGs — `inventory/reorder.ts`:
   reorder point = lead-time demand + safety stock (`z(serviceLevel)·σ·√leadTime`),
@@ -55,12 +64,16 @@ ships standalone value; nothing here requires the next phase to be worth running
   spend by supplier/base/category/priority (incl. the AOG-premium share), on-time
   rate + AOG-resolution time, and per-provider cost-per-leg (the autonomy
   crossover scoreboard). All unit-tested.
-- ◐ `apps/web` planning + analytics dashboards (`/planning`, `/analytics`) render
-  the logic on a shared reference scenario (`packages/core/src/examples`); a
-  runnable CLI worked example (`npm run demo:phase4`) and `docs/PHASE4.md` make
-  the reasoning legible without standing up the app. Remaining: feed the
-  dashboards from live Prisma stock / demand-history / delivered-leg tables.
-- ☐ Optional integration with an adopted ERP (e.g. ERPNext) as system of record.
+- ✅ `apps/web` planning + analytics dashboards (`/planning`, `/analytics`) are
+  fed from live Prisma stock / demand-history / delivered-leg tables
+  (`apps/web/lib/network.ts`), falling back to the shared reference scenario
+  (`packages/core/src/examples`) when the DB is empty; a runnable CLI worked
+  example (`npm run demo:phase4`) and `docs/PHASE4.md` make the reasoning
+  legible without standing up the app.
+- ✅ Integration with an adopted ERP (ERPNext) as financial system of record —
+  push-only, idempotent, dependency-ordered mirror behind an `ErpConnector`
+  seam (`packages/core/src/erp`), gated off until configured, with an `/erp`
+  sync dashboard. See [`docs/ERP.md`](./ERP.md).
 - **Core done when:** reorder/transfer suggestions and spend/SLA/fleet rollups
   compute from flat records, fully unit-tested. ✓
 

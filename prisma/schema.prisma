@@ -225,6 +225,27 @@ model DispatchJob {
 }
 
 // ---------------------------------------------------------------------------
+// ERP system-of-record sync (Phase 4, final bullet) — outbound mirror state
+// ---------------------------------------------------------------------------
+
+// One row per local entity pushed to the adopted ERP (e.g. ERPNext). The hash
+// of the projected document at last successful push is the change detector:
+// when the current projection hashes differently, the entity is "pending" and
+// the next sync re-pushes it. See packages/core/src/erp and apps/web/lib/erp.ts.
+model ErpSyncRecord {
+  id           String   @id @default(cuid())
+  entityKind   String // SUPPLIER | ITEM | PURCHASE_ORDER | PURCHASE_RECEIPT
+  entityId     String // local Prisma id of the mirrored entity
+  externalId   String? // ERP-side document name/id once pushed
+  docHash      String // content hash at last successful push
+  status       String   @default("SYNCED") // SYNCED | FAILED
+  error        String? // last failure message, null when SYNCED
+  lastSyncedAt DateTime @default(now())
+
+  @@unique([entityKind, entityId])
+}
+
+// ---------------------------------------------------------------------------
 // Demand history (Phase 4) — one consumption event per part removed from stock
 // ---------------------------------------------------------------------------
 

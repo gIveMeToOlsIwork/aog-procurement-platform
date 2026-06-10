@@ -19,6 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/">AOG events</Link>
             <Link href="/planning">Planning</Link>
             <Link href="/analytics">Analytics</Link>
+            <Link href="/erp">ERP</Link>
           </nav>
           <span className="tag">HEMS operator · Phases 0–4</span>
         </header>
