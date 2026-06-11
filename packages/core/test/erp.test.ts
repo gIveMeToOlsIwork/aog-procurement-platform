@@ -1,7 +1,8 @@
 /**
  * Run with: node --experimental-strip-types --test  (Node 22+)
- * Pure unit tests for the Phase 4 ERP sync layer — no IO, no real ERP.
- * The ERPNext connector is exercised with an injected fake fetch.
+ * Pure unit tests for the Phase 4 ERP sync + reconciliation layer — no IO,
+ * no real ERP. The ERPNext connector is exercised with an injected fake
+ * fetch; the reconciler with a scripted fake ErpReader.
  */
 
 import { test } from "node:test";
@@ -14,14 +15,17 @@ import {
   syncKey,
   type SyncPlanEntry,
 } from "../src/erp/sync.ts";
+import { diffOwnedFields, reconcile } from "../src/erp/reconcile.ts";
 import {
   ERPNextConnector,
   erpConnectorFromEnv,
   toErpNextPayload,
 } from "../src/erp/connectors/erpnext.ts";
-import type { ErpConnector } from "../src/erp/connector.ts";
+import { isErpReader, type ErpConnector, type ErpReader } from "../src/erp/connector.ts";
 import type {
   ErpDoc,
+  ErpDocKind,
+  ErpFetchResult,
   ErpItemDoc,
   ErpPurchaseOrderDoc,
   ErpPurchaseReceiptDoc,
@@ -345,6 +349,194 @@ test("runSync converts a connector throw into a failed result and continues", as
 });
 
 // ---------------------------------------------------------------------------
+// diffOwnedFields
+// ---------------------------------------------------------------------------
+
+test("diffOwnedFields ignores ERP-added decoration but catches a changed owned string", () => {
+  const expected = toErpNextPayload(SUPPLIER);
+  const decorated = {
+    ...expected,
+    // Typical Frappe decoration on every read-back — none of this is drift.
+    name: "SUP-0042",
+    owner: "Administrator",
+    creation: "2026-06-01 08:30:00",
+    modified: "2026-06-09 09:00:00",
+    docstatus: 1,
+  };
+  assert.deepEqual(diffOwnedFields(expected, decorated), []);
+  assert.deepEqual(
+    diffOwnedFields(expected, { ...decorated, supplier_name: "Renamed Inside ERP" }),
+    ["supplier_name"],
+  );
+});
+
+test("diffOwnedFields treats numbers and numeric strings as equal (ERPNext field typing)", () => {
+  assert.deepEqual(diffOwnedFields({ grand_total: 4200 }, { grand_total: "4200" }), []);
+  assert.deepEqual(diffOwnedFields({ qty: "1" }, { qty: 1 }), []);
+  // Leniency is value-equality, not type-blindness: a different amount is
+  // still drift, and "" must not coerce to 0.
+  assert.deepEqual(diffOwnedFields({ grand_total: 4200 }, { grand_total: "4300" }), ["grand_total"]);
+  assert.deepEqual(diffOwnedFields({ grand_total: 0 }, { grand_total: "" }), ["grand_total"]);
+});
+
+test("diffOwnedFields tolerates ERP currency rounding up to half a cent", () => {
+  // A derived rate of 100/3 echoed back rounded to 2 dp is the ERP's
+  // precision, not a finance edit.
+  assert.deepEqual(diffOwnedFields({ rate: 33.333333333333336 }, { rate: 33.33 }), []);
+  assert.deepEqual(diffOwnedFields({ rate: 33.33 }, { rate: "33.333333" }), []);
+  // A whole cent is beyond rounding — that is drift.
+  assert.deepEqual(diffOwnedFields({ rate: 33.33 }, { rate: 33.32 }), ["rate"]);
+});
+
+test("diffOwnedFields compares string-vs-string strictly — no numeric coercion", () => {
+  // "0042" -> "42" on a numeric-LOOKING reference field (cert ref, lot number)
+  // is a genuine ERP-side edit; loose Number() equality would hide it.
+  assert.deepEqual(diffOwnedFields({ aog_cert_ref: "0042" }, { aog_cert_ref: "42" }), [
+    "aog_cert_ref",
+  ]);
+  assert.deepEqual(diffOwnedFields({ aog_cert_ref: "1e3" }, { aog_cert_ref: "1000" }), [
+    "aog_cert_ref",
+  ]);
+  assert.deepEqual(diffOwnedFields({ aog_cert_ref: "0042" }, { aog_cert_ref: "0042" }), []);
+});
+
+test("diffOwnedFields compares child-table rows on the expected subset of keys", () => {
+  const expected = toErpNextPayload(PO);
+  // What ERPNext echoes back for the row we pushed: our keys (qty retyped to
+  // a numeric string) plus its own per-row bookkeeping.
+  const erpRow = {
+    name: "a1b2c3", idx: 1, owner: "Administrator", parenttype: "Purchase Order",
+    item_code: "H135-HYD-PUMP-01",
+    qty: "1",
+    rate: 4200,
+  };
+  assert.deepEqual(diffOwnedFields(expected, { ...expected, items: [erpRow] }), []);
+  // Drift inside a key our row carries is caught despite the extra metadata…
+  assert.deepEqual(
+    diffOwnedFields(expected, { ...expected, items: [{ ...erpRow, rate: 4300 }] }),
+    ["items"],
+  );
+  // …and so is a length change (a line added or removed ERP-side).
+  assert.deepEqual(
+    diffOwnedFields(expected, { ...expected, items: [erpRow, erpRow] }),
+    ["items"],
+  );
+  assert.deepEqual(diffOwnedFields(expected, { ...expected, items: [] }), ["items"]);
+});
+
+test("diffOwnedFields returns the drifted key names sorted", () => {
+  assert.deepEqual(diffOwnedFields({ b: 1, a: 2, c: 3 }, { b: 9, a: 9, c: 3 }), ["a", "b"]);
+});
+
+// ---------------------------------------------------------------------------
+// reconcile
+// ---------------------------------------------------------------------------
+
+/** Scripted ErpReader that records which (kind, externalId) pairs were read. */
+function fakeReader(
+  respond: (kind: ErpDocKind, externalId: string) => ErpFetchResult,
+): ErpReader & { reads: string[] } {
+  const reads: string[] = [];
+  return {
+    reads,
+    async fetchDoc(kind, externalId) {
+      reads.push(`${kind}:${externalId}`);
+      return respond(kind, externalId);
+    },
+  };
+}
+
+test("isErpReader duck-types on fetchDoc — push-only connectors are not readers", () => {
+  assert.equal(isErpReader(fakeReader(() => ({ status: "missing" }))), true);
+  assert.equal(isErpReader(fakeConnector()), false);
+  assert.equal(isErpReader(null), false);
+  assert.equal(isErpReader({ fetchDoc: "not a function" }), false);
+});
+
+test("reconcile skips never-pushed docs — pending is the sync engine's business", async () => {
+  const reader = fakeReader(() => ({ status: "found", payload: {} }));
+  const state = new Map<string, ErpSyncState>([
+    // Hash recorded but no externalId (e.g. an earlier create failed) — still pending.
+    [syncKey(ITEM), { docHash: hashDoc(ITEM) }],
+  ]);
+  const findings = await reconcile(reader, [SUPPLIER, ITEM], state, toErpNextPayload);
+  assert.deepEqual(findings, []);
+  assert.equal(reader.reads.length, 0, "nothing mirrored, so nothing to read back");
+});
+
+test("reconcile yields clean/drifted/missing/error verdicts from read-backs", async () => {
+  const state = new Map<string, ErpSyncState>([
+    [syncKey(SUPPLIER), { externalId: "SUP-EXT", docHash: hashDoc(SUPPLIER) }],
+    [syncKey(ITEM), { externalId: "ITEM-EXT", docHash: hashDoc(ITEM) }],
+    [syncKey(PO), { externalId: "PO-EXT", docHash: hashDoc(PO) }],
+    [syncKey(RECEIPT), { externalId: "RCPT-EXT", docHash: hashDoc(RECEIPT) }],
+  ]);
+  const reader = fakeReader((kind) => {
+    switch (kind) {
+      case "supplier": // exactly what we pushed, plus decoration → clean
+        return {
+          status: "found",
+          payload: { ...toErpNextPayload(SUPPLIER), owner: "Administrator" },
+        };
+      case "item": // edited inside the ERP → drifted, fields sorted
+        return {
+          status: "found",
+          payload: { ...toErpNextPayload(ITEM), item_name: "Edited", brand: "Knockoff" },
+        };
+      case "purchase_order": // deleted ERP-side
+        return { status: "missing" };
+      default: // the receipt read fails
+        return { status: "error", error: "503 maintenance window" };
+    }
+  });
+
+  const findings = await reconcile(reader, [SUPPLIER, ITEM, PO, RECEIPT], state, toErpNextPayload);
+  assert.deepEqual(findings, [
+    { kind: "supplier", localId: "sup-1", externalId: "SUP-EXT", verdict: "clean" },
+    {
+      kind: "item",
+      localId: "item-1",
+      externalId: "ITEM-EXT",
+      verdict: "drifted",
+      driftedFields: ["brand", "item_name"],
+    },
+    { kind: "purchase_order", localId: "po-1", externalId: "PO-EXT", verdict: "missing" },
+    {
+      kind: "purchase_receipt",
+      localId: "rcpt-1",
+      externalId: "RCPT-EXT",
+      verdict: "error",
+      error: "503 maintenance window",
+    },
+  ]);
+  // Sequential, one read per mirrored doc, addressed by the ERP-side id.
+  assert.deepEqual(reader.reads, [
+    "supplier:SUP-EXT",
+    "item:ITEM-EXT",
+    "purchase_order:PO-EXT",
+    "purchase_receipt:RCPT-EXT",
+  ]);
+});
+
+test("reconcile converts a reader throw into an error finding and continues", async () => {
+  const state = new Map<string, ErpSyncState>([
+    [syncKey(SUPPLIER), { externalId: "SUP-EXT", docHash: hashDoc(SUPPLIER) }],
+    [syncKey(ITEM), { externalId: "ITEM-EXT", docHash: hashDoc(ITEM) }],
+  ]);
+  const reader: ErpReader = {
+    async fetchDoc(kind) {
+      if (kind === "supplier") throw new Error("socket hang up");
+      return { status: "found", payload: toErpNextPayload(ITEM) };
+    },
+  };
+  const findings = await reconcile(reader, [SUPPLIER, ITEM], state, toErpNextPayload);
+  assert.deepEqual(findings, [
+    { kind: "supplier", localId: "sup-1", externalId: "SUP-EXT", verdict: "error", error: "socket hang up" },
+    { kind: "item", localId: "item-1", externalId: "ITEM-EXT", verdict: "clean" },
+  ]);
+});
+
+// ---------------------------------------------------------------------------
 // ERPNextConnector
 // ---------------------------------------------------------------------------
 
@@ -435,6 +627,53 @@ test("ERPNextConnector fails a 2xx create whose body carries no data.name", asyn
   assert.equal(result.status, "failed");
   assert.match(result.error ?? "", /no data\.name/);
   assert.equal(result.externalId, undefined);
+});
+
+test("ERPNextConnector.fetchDoc GETs the encoded resource and unwraps data", async () => {
+  const { impl, calls } = fakeFetch(() => ({
+    status: 200,
+    json: { data: { supplier_name: "Heli Components OEM", owner: "Administrator" } },
+  }));
+  const connector = new ERPNextConnector({ ...CONFIG, fetchImpl: impl });
+  assert.ok(isErpReader(connector), "the connector advertises read-back capability");
+
+  const result = await connector.fetchDoc("purchase_order", "PUR-ORD-2026-0001");
+  assert.deepEqual(result, {
+    status: "found",
+    payload: { supplier_name: "Heli Components OEM", owner: "Administrator" },
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, "GET");
+  assert.equal(calls[0].url, "https://erp.example.com/api/resource/Purchase%20Order/PUR-ORD-2026-0001");
+  assert.equal(calls[0].headers.Authorization, "token key123:sec456");
+});
+
+test("ERPNextConnector.fetchDoc maps 404 to missing, other failures to error (never throws)", async () => {
+  const gone = new ERPNextConnector({
+    ...CONFIG,
+    fetchImpl: fakeFetch(() => ({ status: 404, text: "Not Found" })).impl,
+  });
+  assert.deepEqual(await gone.fetchDoc("supplier", "SUP-0042"), { status: "missing" });
+
+  const broken = new ERPNextConnector({
+    ...CONFIG,
+    fetchImpl: fakeFetch(() => ({ status: 500, text: "Internal Server Error" })).impl,
+  });
+  assert.deepEqual(await broken.fetchDoc("supplier", "SUP-0042"), {
+    status: "error",
+    error: "500 Internal Server Error", // status + body excerpt, like push failures
+  });
+
+  const down = new ERPNextConnector({
+    ...CONFIG,
+    fetchImpl: (async () => {
+      throw new Error("ECONNREFUSED");
+    }) as typeof fetch,
+  });
+  assert.deepEqual(await down.fetchDoc("supplier", "SUP-0042"), {
+    status: "error",
+    error: "ECONNREFUSED",
+  });
 });
 
 test("toErpNextPayload maps docs to plausible ERPNext fields with localId cross-refs", () => {

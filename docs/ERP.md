@@ -53,6 +53,40 @@ lives above it, in two pure functions ([`erp/sync.ts`](../packages/core/src/erp/
   (the document is there, merely stale), and skips are never gated at all.
   The cascade is explicit, never half-created.
 
+### Reading back: reconciliation
+
+The outbound hash check only detects *our* changes — somebody editing or
+deleting a mirrored document inside the ERP is invisible to it. So the seam
+grew a second, optional capability:
+[`ErpReader`](../packages/core/src/erp/connector.ts), a single
+`fetchDoc(kind, externalId)` kept separate from `ErpConnector` so a push-only
+connector remains a complete connector.
+[`reconcile()`](../packages/core/src/erp/reconcile.ts) reads each
+previously-pushed document back and diffs it against what `toErpNextPayload`
+would push today, yielding one verdict per document — **clean**, **drifted**
+(with the field names that differ), **missing** (deleted ERP-side), or
+**error**. The diff covers only the fields *we* own: ERPs decorate every
+document with their own metadata (owner, modified, per-row bookkeeping), and
+none of that is drift. Numbers compare leniently — ERPNext echoes `4200` back
+as `"4200"` depending on a field's type, and may round a float to currency
+precision (tolerated to half a cent) — but two *strings* always compare
+strictly, so an edit like `"0042"` → `"42"` on a cert reference is still
+caught. Documents carrying a local edit the sync hasn't pushed yet are
+*excluded* from the audit (reported as skipped): they would diff against the
+ERP through no fault of finance's, and they belong to the next sync. So
+**drifted always means "changed inside the ERP since our push"**.
+
+The report renders at **/erp/reconcile**, which carries a **"Repair &
+re-push"** action. Programmatically: `GET /api/erp/reconcile` runs the audit
+(409 while the connector is unconfigured), and `POST /api/erp/repair`
+re-asserts local truth — a drifted document's stored hash is invalidated so
+the next sync PUTs our values back over the ERP-side edit, a missing one also
+loses its `externalId` so the next sync POSTs it anew — then runs that sync
+immediately. Like the sync route (and every `/api` route — pages and actions are session-gated), both are
+**unauthenticated**, so don't expose the deployment to the open internet. The
+doctrine holds throughout: reconciliation *detects* inbound, truth is
+re-asserted *outbound*, and ERP-side edits never flow back into operations.
+
 ## What gets mirrored
 
 | Platform document | ERPNext DocType | Notes |
@@ -96,7 +130,7 @@ failed counts, the current failure list with errors, the last sync time, and a
 **"Sync now"** action. The same trigger is exposed programmatically at
 `/api/erp/sync` (`apps/web/app/api/erp/sync/route.ts`): GET returns the
 current posture, POST runs one sync pass — used by the pilot harness and, like
-every route in this app, **unauthenticated**, so don't expose the deployment
+every `/api` route (pages and actions are session-gated), **unauthenticated**, so don't expose the deployment
 to the open internet. `apps/web/lib/erp.ts` projects Prisma rows into the
 wire-neutral `ErpDoc` shapes — the same edge-projection pattern
 `apps/web/lib/network.ts` uses for the planning/analytics dashboards, so the
@@ -111,10 +145,12 @@ status with the last error).
 over real HTTP without needing an ERPNext deployment: it spins up an isolated
 pilot database, a Frappe-API-shaped stub, and the app on a side port, then
 walks the lifecycle — initial sync, idempotent re-run (all skips), a local
-edit drifting the hash into an update, and an injected failure followed by
-retry recovery. It proves Prisma → projection → `planSync`/`runSync` →
-connector → HTTP and back, end to end; what it cannot prove is a real
-instance's validation rules.
+edit drifting the hash into an update, an injected failure followed by retry
+recovery — and then turns to the inbound side: a clean reconciliation
+baseline, a direct ERP-side edit detected as drift, and an ERP-side delete
+detected as missing and repaired by re-pushing local truth. It proves Prisma →
+projection → `planSync`/`runSync` → connector → HTTP and back, end to end;
+what it cannot prove is a real instance's validation rules.
 
 **Real-instance checklist.** A stock ERPNext can't take the mirror's
 documents as-is: it lacks the `aog_*` custom fields (Frappe silently *drops*
@@ -151,10 +187,14 @@ Two caveats to know about:
 
 ## Honest limitations
 
-- **Outbound only.** No inbound webhooks or backflow — the ERP is informed,
-  not authoritative over operations. If finance edits a mirrored PO in
-  ERPNext, this platform neither knows nor cares; reconciliation inbound is a
-  future, separate decision.
+- **Pushes are outbound only — by doctrine, not blindness.** ERP-side edits
+  are never imported; the platform stays the operational system of record.
+  But the mirror is no longer blind to them: if finance edits or deletes a
+  mirrored document in ERPNext, reconciliation (**/erp/reconcile**) detects
+  the drift or the hole, and repair re-pushes our values over it. What
+  remains genuinely out of scope is treating ERP-side data as an *input* to
+  operations — payment status, ERP-side approvals — and that backflow is
+  still a future, separate decision.
 - **Single-line POs.** A purchase order is mirrored as one line derived from
   its requisition, matching how POs are actually raised here today.
 - **No deletion propagation.** Documents removed locally are not retracted

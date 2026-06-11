@@ -34,8 +34,18 @@ import type {
   ErpPushResult,
   ErpSupplierDoc,
   ErpSyncState,
+  ReconcileFinding,
 } from "@aog/core";
-import { erpConnectorFromEnv, hashDoc, planSync, runSync, syncKey } from "@aog/core";
+import {
+  erpConnectorFromEnv,
+  hashDoc,
+  isErpReader,
+  planSync,
+  reconcile,
+  runSync,
+  syncKey,
+  toErpNextPayload,
+} from "@aog/core";
 
 import { prisma } from "@/lib/db";
 import { fromDbToken, toDbToken } from "@/lib/domain";
@@ -178,8 +188,10 @@ export async function loadErpDocs(): Promise<ErpDoc[]> {
           partNumber: po.requisition.part.partNumber,
           quantity,
           // The DB records the PO total, not a unit price; derive it. max(1, n)
-          // guards a zero-quantity row from producing Infinity in the books.
-          unitPrice: po.totalPrice / Math.max(1, quantity),
+          // guards a zero-quantity row from producing Infinity in the books,
+          // and rounding to cents keeps the value inside what an ERP's
+          // currency precision can echo back (reconciliation compares it).
+          unitPrice: Math.round((po.totalPrice / Math.max(1, quantity)) * 100) / 100,
         },
       ],
       totalPrice: po.totalPrice,
@@ -422,4 +434,153 @@ async function runErpSyncOnce(): Promise<{ configured: boolean; results?: ErpPus
   }
 
   return { configured: true, results };
+}
+
+// --- Reconciliation (inbound read-back) ----------------------------------------
+
+/**
+ * The mirror's one inbound concern. The platform is the OPERATIONAL system of
+ * record; the ERP is the informed FINANCIAL mirror — so reconciliation is pure
+ * DETECTION: read back every document we previously pushed and ask whether
+ * finance has edited or deleted it ERP-side. We never import ERP edits.
+ * `repairErpMirror` below resolves drift the only doctrinally-sound way:
+ * re-assert local truth OUTBOUND (invalidate the stored hash so the next sync
+ * re-pushes; missing documents also lose their externalId so they re-create).
+ */
+
+/** A core reconcile finding plus the human label the dashboard scans by. */
+export type LabelledReconcileFinding = ReconcileFinding & { label: string };
+
+export interface ErpReconciliationReport {
+  /** Same gate as the rest of the mirror — the ERPNEXT_* env vars. */
+  configured: boolean;
+  /** Raw core findings enriched with a human label (docLabel pattern). */
+  findings: LabelledReconcileFinding[];
+  /** Findings bucketed by verdict. */
+  counts: { clean: number; drifted: number; missing: number; error: number };
+  /** Documents actually read back from the ERP (= findings.length). */
+  checked: number;
+  /**
+   * In-scope docs NOT reconciled: never pushed (no externalId), or carrying a
+   * local edit the sync hasn't pushed yet (current hash ≠ last-pushed hash).
+   * Both are the outbound sync's pending work — auditing them would misreport
+   * our own unsynced edits as ERP-side drift.
+   */
+  skipped: number;
+}
+
+/**
+ * Read back the mirror and report drift. READ-ONLY by design — no DB writes,
+ * no ERP writes; rendering this report any number of times changes nothing.
+ * One ERP read per previously-pushed document, so cost scales with mirror
+ * size, not with how often anyone looks.
+ */
+export async function runErpReconciliation(): Promise<ErpReconciliationReport> {
+  const connector = erpConnectorFromEnv(process.env);
+  // The connector must also be a reader: an outbound-only connector cannot
+  // reconcile, so it degrades to the same "configured: false" gate as no
+  // connector at all.
+  if (!connector || !isErpReader(connector)) {
+    return {
+      configured: false,
+      findings: [],
+      counts: { clean: 0, drifted: 0, missing: 0, error: 0 },
+      checked: 0,
+      skipped: 0,
+    };
+  }
+
+  const [docs, state] = await Promise.all([loadErpDocs(), loadErpSyncState()]);
+
+  // Audit only documents whose CURRENT content is what we last pushed. A doc
+  // with a pending local edit (hash drifted locally) would diff against the
+  // ERP and read as "drifted" even though nobody touched it ERP-side — that
+  // edit belongs to the next sync, not to this audit. With this filter,
+  // "drifted" genuinely means "edited inside the ERP since our push".
+  const settled = docs.filter((d) => {
+    const s = state.get(syncKey(d));
+    return s?.externalId !== undefined && s.docHash === hashDoc(d);
+  });
+  const findings = await reconcile(connector, settled, state, toErpNextPayload);
+
+  const docByKey = new Map(docs.map((d) => [syncKey(d), d]));
+  const labelled: LabelledReconcileFinding[] = findings.map((f) => {
+    const doc = docByKey.get(syncKey({ kind: f.kind, localId: f.localId }));
+    // A finding for a doc that left projection scope falls back to the raw id
+    // — same posture as the failure list in getErpStatus.
+    return { ...f, label: doc ? docLabel(doc) : f.localId };
+  });
+
+  const counts = { clean: 0, drifted: 0, missing: 0, error: 0 };
+  for (const f of findings) counts[f.verdict] += 1;
+
+  // Everything filtered out above — never pushed, or locally edited since the
+  // last push — is the outbound sync's pending work, not drift.
+  const skipped = docs.length - settled.length;
+
+  return { configured: true, findings: labelled, counts, checked: findings.length, skipped };
+}
+
+/**
+ * In-flight guard, same pattern (and rationale) as runErpSync: two overlapping
+ * repairs would double-invalidate sync records and race their re-push passes.
+ * Concurrent callers coalesce onto the repair already in flight.
+ */
+let inFlightRepair: Promise<{
+  configured: boolean;
+  repaired: number;
+  results?: ErpPushResult[];
+}> | null = null;
+
+export function repairErpMirror(): Promise<{
+  configured: boolean;
+  repaired: number;
+  results?: ErpPushResult[];
+}> {
+  if (inFlightRepair) return inFlightRepair;
+  inFlightRepair = repairErpMirrorOnce().finally(() => {
+    inFlightRepair = null;
+  });
+  return inFlightRepair;
+}
+
+/**
+ * Repair = re-assert local truth outbound. Per finding:
+ *
+ *  - drifted → blank the record's docHash (externalId kept), so the next sync
+ *    plans an UPDATE and overwrites the ERP-side edit with our projection.
+ *  - missing → blank docHash AND clear externalId, so the next sync plans a
+ *    CREATE and the document re-materialises in the ERP.
+ *  - clean / error → untouched. A read error is not evidence of drift;
+ *    invalidating on it would re-push documents that may be perfectly fine.
+ *
+ * Then run the existing outbound sync to land the re-pushes immediately. (If
+ * an unrelated sync was already in flight, runErpSync coalesces onto it and
+ * the blanked hashes guarantee the FOLLOWING sync re-pushes — local truth
+ * still wins, just one run later.) Nothing is ever imported from the ERP.
+ */
+async function repairErpMirrorOnce(): Promise<{
+  configured: boolean;
+  repaired: number;
+  results?: ErpPushResult[];
+}> {
+  const report = await runErpReconciliation();
+  if (!report.configured) return { configured: false, repaired: 0 };
+
+  for (const finding of report.findings) {
+    if (finding.verdict !== "drifted" && finding.verdict !== "missing") continue;
+    // updateMany, not update: a finding's record was loaded moments ago, but a
+    // concurrent delete must degrade to "nothing to invalidate", not a throw.
+    await prisma.erpSyncRecord.updateMany({
+      where: { entityKind: kindToDb(finding.kind), entityId: finding.localId },
+      data:
+        finding.verdict === "drifted"
+          ? { docHash: "" } // keeps externalId → next sync PUTs the local truth back
+          : { docHash: "", externalId: null }, // missing → next sync POSTs anew
+    });
+  }
+
+  const repaired = report.counts.drifted + report.counts.missing;
+  const { results } = await runErpSync();
+  return { configured: true, repaired, results };
 }

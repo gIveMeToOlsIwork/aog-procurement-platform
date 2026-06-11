@@ -12,6 +12,7 @@
  *   - PUT  /api/resource/<DocType>/<name>        -> 200 {data:merged doc}
  *   - GET  /api/resource/<DocType>               -> 200 {data:[{name},...]}
  *   - GET  /api/resource/<DocType>/<name>        -> 200 {data:doc}
+ *   - DELETE /api/resource/<DocType>/<name>      -> 200 {message:"ok"} | 404
  *
  * Naming follows Frappe conventions per DocType: Suppliers are named by their
  * supplier_name, Items by item_code, Purchase Orders / Purchase Receipts get
@@ -156,6 +157,14 @@ export function startStub({ port = 18080, host = "127.0.0.1", apiKey = "pilot-ke
           const doc = docs.get(name);
           if (!doc) return send(req, res, 404, { exc_type: "DoesNotExistError" });
           return send(req, res, 200, { data: doc });
+        }
+
+        // DELETE /api/resource/<DocType>/<name> — hard delete, like Frappe's
+        // doc deletion. Lets the pilot simulate an ERP-side delete so the
+        // reconciliation scenarios have a "missing" verdict to detect.
+        if (req.method === "DELETE" && name !== undefined) {
+          if (!docs.delete(name)) return send(req, res, 404, { exc_type: "DoesNotExistError" });
+          return send(req, res, 200, { message: "ok" });
         }
 
         // Writes: injected failures fire before any real handling.

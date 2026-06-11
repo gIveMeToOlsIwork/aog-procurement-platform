@@ -6,7 +6,7 @@
  * needs to answer "are you reachable?" and "push this one document".
  */
 
-import type { ErpDoc, ErpPushResult, ErpSyncState } from "./types.ts";
+import type { ErpDoc, ErpDocKind, ErpFetchResult, ErpPushResult, ErpSyncState } from "./types.ts";
 
 export interface ErpConnector {
   readonly id: string;
@@ -18,4 +18,29 @@ export interface ErpConnector {
    * failures come back as a `status: "failed"` result.
    */
   push(doc: ErpDoc, existing?: ErpSyncState): Promise<ErpPushResult>;
+}
+
+/**
+ * Optional read-back capability for reconciliation (see reconcile.ts). Kept
+ * separate from ErpConnector so the outbound contract stays untouched: a
+ * connector that can only push is still a complete connector, and the
+ * reconciler asks isErpReader() before trying to read anything back.
+ */
+export interface ErpReader {
+  /** Read one document back from the ERP by its ERP-side id. Never throws. */
+  fetchDoc(kind: ErpDocKind, externalId: string): Promise<ErpFetchResult>;
+}
+
+/**
+ * Duck-type check: does this connector also know how to read documents back?
+ * Structural rather than nominal (no brand field) so any object with a
+ * fetchDoc function qualifies — including test fakes and third-party
+ * connectors we never see the class of.
+ */
+export function isErpReader(c: unknown): c is ErpReader {
+  return (
+    typeof c === "object" &&
+    c !== null &&
+    typeof (c as { fetchDoc?: unknown }).fetchDoc === "function"
+  );
 }

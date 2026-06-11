@@ -10,6 +10,7 @@
  * the page degrades gracefully when unconfigured.
  */
 
+import Link from "next/link";
 import type { ErpDocKind } from "@aog/core";
 import { ERP_DOC_KINDS, getErpStatus } from "@/lib/erp";
 import { syncToErp } from "./actions";
@@ -176,6 +177,10 @@ export default async function ErpDashboard() {
               Sync now
             </button>
           </form>
+        </div>
+        <div className="small" style={{ marginTop: 8 }}>
+          <Link href="/erp/reconcile">Reconcile against the ERP →</Link>{" "}
+          <span className="muted">read back what we pushed and detect ERP-side edits.</span>
         </div>
         {!configured && (
           <div className="small muted" style={{ marginTop: 8 }}>

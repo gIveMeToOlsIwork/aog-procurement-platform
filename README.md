@@ -36,7 +36,8 @@ certificate) → resolve. Then visit **/aog** (the event list), **/planning**
 provider), and **/erp** (sync state of the outbound ERPNext mirror — inert until
 configured, see [`docs/ERP.md`](docs/ERP.md)). To watch the ERP mirror work end
 to end without an ERPNext deployment, run `npm run pilot:erp` — an isolated
-rehearsal against a Frappe-API-shaped stub.
+rehearsal against a Frappe-API-shaped stub, reconciliation and repair of
+ERP-side edits included.
 
 Run the domain unit tests (no DB needed):
 
@@ -96,9 +97,10 @@ list, drawn from the risks the roadmap has tracked from day one:
   end against a Frappe-shaped stub (`npm run pilot:erp`) and a provisioning
   script readies a stock instance (`npm run pilot:erp:provision`); what remains
   is running both against a live deployment ([details](docs/ERP.md)).
-- **Inbound ERP reconciliation.** The mirror is push-only; the ERP is informed,
-  never authoritative over operations. Backflow (payment status, ERP-side edits)
-  is a future, separate decision.
+- **Inbound ERP reconciliation — now built.** The mirror detects ERP-side
+  edits and deletes (**/erp/reconcile**), and repair re-asserts local truth by
+  re-pushing our values. Backflow into operations (payment status, ERP-side
+  edits as inputs) remains deliberately out of scope.
 - **Real vendor autonomy APIs.** The EV/drone providers run on vendor-API-shaped
   simulations; swapping in a real vendor is a provider-class change, not a rewrite.
 - **PostgreSQL deployment hardening** (today's zero-setup default is SQLite).

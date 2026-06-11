@@ -80,3 +80,15 @@ export interface ErpSyncState {
   externalId?: string;
   docHash: string;
 }
+
+/**
+ * Outcome of reading one document back from the ERP (see ErpReader). This is
+ * the *only* inbound direction we have, and it exists purely for
+ * reconciliation — "does the ERP still hold what we pushed?" — never to feed
+ * ERP state into the operational flow. Like ErpPushResult, a read never
+ * throws: every failure mode is a result variant.
+ */
+export type ErpFetchResult =
+  | { status: "found"; payload: Record<string, unknown> }
+  | { status: "missing" }
+  | { status: "error"; error: string };

@@ -19,18 +19,29 @@
  *  - `supplier_type` carries our SupplierKind (OEM/DISTRIBUTOR/BROKER); stock
  *    ERPNext expects Company/Individual there, so the adopting instance needs
  *    those options added (or the value moved to supplier_group).
- *  - PO line `rate` is derived (totalPrice / quantity), so ERPNext's own
- *    rate×qty total can drift from `grand_total` by sub-cent fractions on
- *    non-divisible totals; the submitted grand_total is the authoritative
- *    local figure.
+ *  - PO line `rate` is derived (totalPrice / quantity, rounded to cents), so
+ *    ERPNext's own rate×qty total can drift from `grand_total` by sub-cent
+ *    fractions on non-divisible totals; the submitted grand_total is the
+ *    authoritative local figure. Reconciliation tolerates the ERP rounding
+ *    values we pushed (half-cent epsilon in diffOwnedFields), but a live
+ *    ERPNext also RECOMPUTES grand_total from rate×qty on validate — on a
+ *    non-divisible total that recomputation can move grand_total by a whole
+ *    cent or more, which reconciliation will correctly report as drift. The
+ *    live-pilot mapping work (see docs/ERP.md) should push rate×qty-consistent
+ *    totals to make that disappear.
+ *  - Reads (fetchDoc, for reconciliation) come back with ERPNext's full
+ *    decoration — owner/creation/modified/docstatus, per-row name/idx in
+ *    child tables, and Currency/Float fields echoed as numbers *or* numeric
+ *    strings depending on field type. diffOwnedFields is written to tolerate
+ *    all of that; the connector hands the raw `data` payload through.
  *
  * Like the Phase-3 autonomy providers, this stays designed-but-inert until
  * explicitly enabled: erpConnectorFromEnv() returns null unless all three
  * ERPNEXT_* variables are present.
  */
 
-import type { ErpConnector } from "../connector.ts";
-import type { ErpDoc, ErpPushResult, ErpSyncState } from "../types.ts";
+import type { ErpConnector, ErpReader } from "../connector.ts";
+import type { ErpDoc, ErpDocKind, ErpFetchResult, ErpPushResult, ErpSyncState } from "../types.ts";
 
 export interface ERPNextConfig {
   baseUrl: string;
@@ -99,7 +110,13 @@ export function toErpNextPayload(doc: ErpDoc): Record<string, unknown> {
   }
 }
 
-export class ERPNextConnector implements ErpConnector {
+/**
+ * Talks the Frappe resource API in both directions: ErpConnector for the
+ * outbound mirror (push), ErpReader for reconciliation read-backs (fetchDoc).
+ * Reading is detection-only — nothing fetched ever flows into operational
+ * state; see reconcile.ts.
+ */
+export class ERPNextConnector implements ErpConnector, ErpReader {
   readonly id = "erpnext";
 
   private readonly baseUrl: string;
@@ -192,6 +209,30 @@ export class ERPNextConnector implements ErpConnector {
         status: "failed",
         error: err instanceof Error ? err.message : String(err),
       };
+    }
+  }
+
+  /**
+   * Read one document back for reconciliation: GET on the same resource URL
+   * a push PUTs to. Frappe answers 404 for an unknown name — that is the
+   * "missing" verdict's raw material, not an error — and wraps the document
+   * in `{data: {...}}` like every other resource response. Never throws.
+   */
+  async fetchDoc(kind: ErpDocKind, externalId: string): Promise<ErpFetchResult> {
+    const docType = encodeURIComponent(DOCTYPE[kind]);
+    const url = `${this.baseUrl}/api/resource/${docType}/${encodeURIComponent(externalId)}`;
+
+    try {
+      const res = await this.fetchImpl(url, { method: "GET", headers: this.headers() });
+      if (res.status === 404) return { status: "missing" };
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        return { status: "error", error: `${res.status} ${excerpt(body)}` };
+      }
+      const json = (await res.json().catch(() => ({}))) as { data?: Record<string, unknown> };
+      return { status: "found", payload: json.data ?? {} };
+    } catch (err) {
+      return { status: "error", error: err instanceof Error ? err.message : String(err) };
     }
   }
 }

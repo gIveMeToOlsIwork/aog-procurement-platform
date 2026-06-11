@@ -16,6 +16,13 @@
  *   c. DRIFT -> UPDATE   a renamed supplier PUTs in place and lands in the stub
  *   d. FAILURE+RECOVERY  injected 503 -> ErpSyncRecord FAILED -> retry -> SYNCED
  *   e. RECONCILIATION    stub doc total === SYNCED ErpSyncRecord total
+ *   f. RECONCILE CLEAN   GET /api/erp/reconcile reports every checked doc clean
+ *   g. ERP-SIDE EDIT     direct stub PUT -> reconcile flags drifted supplier_name
+ *   h. DELETE + REPAIR   stub DELETE -> missing; POST /api/erp/repair re-pushes
+ *                        local truth, then reconcile is all-clean again
+ *
+ * f-h run after d (whose retry leaves the mirror clean) but e — the count
+ * reconciliation — still prints last: it must hold even after h's repair drill.
  *
  * Never touches dev.db or port 3000 (the user's dev server). Uses 3001 + 18080
  * and DATABASE_URL=file:./pilot.db (relative file: URLs resolve against
@@ -89,8 +96,30 @@ async function postSync() {
   return json;
 }
 
+async function getReconcile() {
+  const res = await fetch(`${WEB_URL}/api/erp/reconcile`);
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`GET /api/erp/reconcile -> ${res.status}: ${JSON.stringify(json)}`);
+  return json;
+}
+
+async function postRepair() {
+  const res = await fetch(`${WEB_URL}/api/erp/repair`, { method: "POST" });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`POST /api/erp/repair -> ${res.status}: ${JSON.stringify(json)}`);
+  return json;
+}
+
 function stubAuthHeaders() {
   return { Authorization: `token ${API_KEY}:${API_SECRET}` };
+}
+
+async function getStubDoc(doctype, name) {
+  const res = await fetch(`${STUB_URL}/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, {
+    headers: stubAuthHeaders(),
+  });
+  if (!res.ok) throw new Error(`GET stub ${doctype} ${name} -> ${res.status}`);
+  return (await res.json()).data;
 }
 
 async function waitForWeb(child, timeoutMs = 120_000) {
@@ -270,11 +299,7 @@ try {
       where: { entityKind_entityId: { entityKind: "SUPPLIER", entityId: target.id } },
     });
     expect(rec?.externalId, `no externalId recorded for supplier ${target.id}`);
-    const res = await fetch(`${STUB_URL}/api/resource/Supplier/${encodeURIComponent(rec.externalId)}`, {
-      headers: stubAuthHeaders(),
-    });
-    expect(res.ok, `GET stub supplier ${rec.externalId} -> ${res.status}`);
-    const doc = (await res.json()).data;
+    const doc = await getStubDoc("Supplier", rec.externalId);
     expect(doc.supplier_name === newName, `stub supplier_name="${doc.supplier_name}", expected "${newName}"`);
   });
 
@@ -311,7 +336,103 @@ try {
     expect(recoveredRec?.status === "SYNCED", `ErpSyncRecord.status=${recoveredRec?.status}, expected SYNCED`);
   });
 
-  // e. PILOT REPORT + reconciliation line.
+  // f-h: inbound reconciliation. These MUST come after d — its retry leaves the
+  // mirror fully recovered, so f starts from a genuinely all-clean baseline.
+
+  await scenario("f. reconcile (all clean after sync)", async () => {
+    // Belt and braces: if d (or anything before it) left a doc pending, one
+    // more sync settles it — and that sync must prove a no-op, or the
+    // "all clean" baseline below would be meaningless.
+    const settle = await postSync();
+    expect(
+      settle.created === 0 && settle.updated === 0 && settle.failed === 0,
+      `pre-reconcile sync was not a no-op: created=${settle.created} updated=${settle.updated} failed=${settle.failed}`,
+    );
+
+    const r = await getReconcile();
+    expect(r.configured === true, `configured=${r.configured}, expected true`);
+    expect(r.counts.drifted === 0, `counts.drifted=${r.counts.drifted}, expected 0`);
+    expect(r.counts.missing === 0, `counts.missing=${r.counts.missing}, expected 0`);
+    expect(r.counts.error === 0, `counts.error=${r.counts.error}, expected 0`);
+    expect(r.checked > 0, `checked=${r.checked}, expected > 0`);
+    expect(r.checked === r.counts.clean, `checked=${r.checked} vs counts.clean=${r.counts.clean}, expected equal`);
+  });
+
+  // Shared by g (who tampers) and h (who verifies the repair restored OUR value).
+  let tampered = null; // { externalId, ourName }
+
+  await scenario("g. ERP-side edit detected as drift", async () => {
+    const rec = await prisma.erpSyncRecord.findFirst({
+      where: { entityKind: "SUPPLIER", status: "SYNCED", externalId: { not: null } },
+      orderBy: { entityId: "asc" }, // deterministic pick
+    });
+    expect(rec !== null, "no SYNCED supplier ErpSyncRecord with an externalId");
+
+    // Remember OUR value before tampering — h asserts repair restores exactly it.
+    const before = await getStubDoc("Supplier", rec.externalId);
+    const ourName = before.supplier_name;
+
+    // Finance "fixes" the supplier name directly in the ERP, behind our back.
+    const put = await fetch(`${STUB_URL}/api/resource/Supplier/${encodeURIComponent(rec.externalId)}`, {
+      method: "PUT",
+      headers: { ...stubAuthHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ supplier_name: "Tampered By Finance Inc" }),
+    });
+    expect(put.ok, `PUT stub supplier ${rec.externalId} -> ${put.status}`);
+    tampered = { externalId: rec.externalId, ourName };
+
+    const r = await getReconcile();
+    expect(r.counts.drifted === 1, `counts.drifted=${r.counts.drifted}, expected 1`);
+    const finding = r.findings.find((f) => f.verdict === "drifted");
+    expect(
+      finding && Array.isArray(finding.driftedFields) && finding.driftedFields.includes("supplier_name"),
+      `drifted finding=${JSON.stringify(finding)}, expected driftedFields to include "supplier_name"`,
+    );
+  });
+
+  await scenario("h. ERP-side delete detected + repair re-asserts", async () => {
+    expect(tampered !== null, "scenario g did not tamper a supplier — nothing to verify repair against");
+    const rec = await prisma.erpSyncRecord.findFirst({
+      where: { entityKind: "PURCHASE_RECEIPT", status: "SYNCED", externalId: { not: null } },
+      orderBy: { entityId: "asc" }, // deterministic pick
+    });
+    expect(rec !== null, "no SYNCED purchase receipt ErpSyncRecord with an externalId");
+
+    // Somebody deletes the mirrored receipt inside the ERP.
+    const del = await fetch(
+      `${STUB_URL}/api/resource/${encodeURIComponent("Purchase Receipt")}/${encodeURIComponent(rec.externalId)}`,
+      { method: "DELETE", headers: stubAuthHeaders() },
+    );
+    expect(del.ok, `DELETE stub receipt ${rec.externalId} -> ${del.status}`);
+
+    // Detection: the delete shows as missing, g's tamper still shows as drift.
+    const r1 = await getReconcile();
+    expect(r1.counts.missing === 1, `counts.missing=${r1.counts.missing}, expected 1`);
+    expect(r1.counts.drifted === 1, `counts.drifted=${r1.counts.drifted}, expected 1 (g's tamper still standing)`);
+
+    // Repair: re-assert local truth outbound (PUT over the edit, POST anew).
+    const rep = await postRepair();
+    expect(rep.configured === true, `configured=${rep.configured}, expected true`);
+    expect(rep.repaired === 2, `repaired=${rep.repaired}, expected 2 (the drifted supplier + the missing receipt)`);
+    expect(rep.updated === 1, `repair sync updated=${rep.updated}, expected 1 (the tampered supplier)`);
+    expect(rep.created === 1, `repair sync created=${rep.created}, expected 1 (the deleted receipt)`);
+    expect(rep.failed === 0, `repair sync failed=${rep.failed}, expected 0 (failures: ${JSON.stringify(rep.failures)})`);
+
+    const r2 = await getReconcile();
+    expect(r2.counts.drifted === 0, `post-repair counts.drifted=${r2.counts.drifted}, expected 0`);
+    expect(r2.counts.missing === 0, `post-repair counts.missing=${r2.counts.missing}, expected 0`);
+    expect(r2.counts.error === 0, `post-repair counts.error=${r2.counts.error}, expected 0`);
+
+    // The repair pushed OUR value back over the ERP-side edit — never the reverse.
+    const restored = await getStubDoc("Supplier", tampered.externalId);
+    expect(
+      restored.supplier_name === tampered.ourName,
+      `stub supplier_name="${restored.supplier_name}", expected restored "${tampered.ourName}"`,
+    );
+  });
+
+  // e. PILOT REPORT + reconciliation line (still last — the stub/DB totals must
+  // hold even after h deleted a receipt and repair re-created it).
   const syncedRecords = await prisma.erpSyncRecord.count({ where: { status: "SYNCED" } });
   const stubDocTotal = KIND_TO_DOCTYPE.reduce((n, [, doctype]) => n + (stub.store.get(doctype)?.size ?? 0), 0);
   results.push({
