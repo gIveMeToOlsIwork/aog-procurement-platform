@@ -106,7 +106,7 @@ export default async function Overview() {
             </span>
           )}
           <Link href="/aog/new">
-            <button>+ Declare AOG</button>
+            <button className="cta">+ Declare AOG</button>
           </Link>
         </span>
       </div>
