@@ -8,7 +8,7 @@
  */
 
 import Link from "next/link";
-import { planReorders, recommendTransfers, summariseSpend, summariseSla } from "@aog/core";
+import { planReorders, recommendTransfers, summariseSpend, summariseSla, costPerProvider } from "@aog/core";
 import { prisma } from "@/lib/db";
 import { loadNetwork } from "@/lib/network";
 import { ERP_DOC_KINDS, getErpStatus } from "@/lib/erp";
@@ -23,7 +23,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 export default async function Overview() {
   // Real access control — middleware only checks cookie presence (see lib/auth.ts).
   await requireUser();
-  const [events, network, erp] = await Promise.all([
+  const [events, network, erp, bases, recentPos] = await Promise.all([
     prisma.aogEvent.findMany({
       orderBy: { declaredAt: "desc" },
       include: {
@@ -34,6 +34,21 @@ export default async function Overview() {
     }),
     loadNetwork(),
     getErpStatus(),
+    prisma.base.findMany({
+      include: {
+        aircraft: true,
+        stock: { include: { part: true } },
+        aogEvents: { where: { status: { notIn: ["RESOLVED", "CANCELLED"] } } },
+      },
+    }),
+    prisma.purchaseOrder.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      include: {
+        supplier: true,
+        requisition: { include: { part: true, aogEvent: true } },
+      },
+    }),
   ]);
 
   // Active AOG posture straight from the operational tables.
@@ -48,6 +63,31 @@ export default async function Overview() {
   // Analytics: the same rollups /analytics renders.
   const spend = summariseSpend(network.spend);
   const sla = summariseSla(network.deliveries);
+  const fleet = costPerProvider(network.deliveries);
+
+  // Derived helpers for new panels.
+  const resolved = events.filter((e) => e.status === "RESOLVED");
+  const avgResolutionHours = resolved.length
+    ? Math.round(
+        resolved
+          .filter((e) => e.resolvedAt)
+          .reduce((sum, e) => sum + (e.resolvedAt!.getTime() - e.declaredAt.getTime()) / 3_600_000, 0) /
+          resolved.filter((e) => e.resolvedAt).length
+      )
+    : null;
+
+  const topSuppliers = Object.entries(spend.bySupplier)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+  const maxSupplierSpend = topSuppliers[0]?.[1] ?? 1;
+
+  const PROVIDER_LABELS: Record<string, string> = {
+    manual_courier: "Manual courier",
+    hot_shot: "Hot-shot",
+    dedicated_flight: "Dedicated flight",
+    autonomous_ev: "Autonomous EV",
+    drone: "Drone",
+  };
 
   // ERP mirror: pending = drifted from the books, synced = hash matches.
   const erpPending = ERP_DOC_KINDS.reduce((sum, k) => sum + erp.counts[k].pending, 0);
@@ -170,6 +210,186 @@ export default async function Overview() {
           })}
         </div>
       )}
+
+      {/* ── Fleet & base posture ─────────────────────────────────────────── */}
+      <div className="row between" style={{ marginTop: 8 }}>
+        <h2 style={{ margin: 0 }}>Base & fleet posture</h2>
+      </div>
+      <div className="grid wide">
+        {bases.map((b) => {
+          const hasAog = b.aogEvents.length > 0;
+          const stockCount = b.stock.reduce((s, i) => s + i.quantity, 0);
+          const partTypes = new Set(b.stock.map((i) => i.part.partNumber)).size;
+          return (
+            <div key={b.id} className="card">
+              <div className="row between">
+                <strong>{b.name}</strong>
+                <span className={`badge ${hasAog ? "aog" : "ok"}`}>
+                  {hasAog ? `${b.aogEvents.length} AOG` : "nominal"}
+                </span>
+              </div>
+              <div className="small muted" style={{ marginTop: 6 }}>
+                {b.code} · {b.isRural ? "rural" : "hub"}
+              </div>
+              <div className="row" style={{ gap: 16, marginTop: 10 }}>
+                <div>
+                  <div className="stat-label">Aircraft</div>
+                  <div style={{ fontSize: 20, fontWeight: 700 }}>{b.aircraft.length}</div>
+                </div>
+                <div>
+                  <div className="stat-label">Stock units</div>
+                  <div style={{ fontSize: 20, fontWeight: 700 }}>{stockCount}</div>
+                </div>
+                <div>
+                  <div className="stat-label">Part types</div>
+                  <div style={{ fontSize: 20, fontWeight: 700 }}>{partTypes}</div>
+                </div>
+              </div>
+              {b.aircraft.length > 0 && (
+                <div className="small muted" style={{ marginTop: 8 }}>
+                  {b.aircraft.map((a) => a.tailNumber).join(" · ")}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* ── Supplier spend & recent orders ───────────────────────────────── */}
+      <div className="row between" style={{ marginTop: 8 }}>
+        <h2 style={{ margin: 0 }}>Supplier spend</h2>
+        <Link href="/analytics" className="small">Full analytics →</Link>
+      </div>
+      <div className="grid wide">
+        <div className="card">
+          <div className="small muted" style={{ marginBottom: 12 }}>Top suppliers by settled spend</div>
+          {topSuppliers.map(([name, amount]) => {
+            const share = amount / maxSupplierSpend;
+            return (
+              <div key={name} style={{ marginBottom: 10 }}>
+                <div className="row between small">
+                  <span>{name}</span>
+                  <span className="muted">{money(amount)}</span>
+                </div>
+                <div style={{ background: "rgba(255,255,255,0.1)", borderRadius: 4, height: 6, marginTop: 4 }}>
+                  <div style={{ width: `${Math.round(share * 100)}%`, height: "100%", borderRadius: 4, background: "rgba(255,255,255,0.7)" }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="card">
+          <div className="small muted" style={{ marginBottom: 12 }}>Spend by priority</div>
+          {(["AOG", "CRITICAL", "ROUTINE"] as const).map((k) => {
+            const amt = spend.byPriority[k] ?? 0;
+            const share = spend.totalSpend ? amt / spend.totalSpend : 0;
+            const color = k === "AOG" ? "var(--aog)" : k === "CRITICAL" ? "var(--warn)" : "var(--ok)";
+            return (
+              <div key={k} style={{ marginBottom: 10 }}>
+                <div className="row between small">
+                  <span style={{ color }}>{k}</span>
+                  <span className="muted">{pct(share)} · {money(amt)}</span>
+                </div>
+                <div style={{ background: "rgba(255,255,255,0.1)", borderRadius: 4, height: 6, marginTop: 4 }}>
+                  <div style={{ width: `${Math.round(share * 100)}%`, height: "100%", borderRadius: 4, background: color }} />
+                </div>
+              </div>
+            );
+          })}
+          <div className="small muted" style={{ marginTop: 10, borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: 10 }}>
+            {avgResolutionHours !== null
+              ? `Avg resolution ${avgResolutionHours} h · ${resolved.length} events closed`
+              : "No resolved events yet"}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Provider fleet scorecard ─────────────────────────────────────── */}
+      <div className="row between" style={{ marginTop: 8 }}>
+        <h2 style={{ margin: 0 }}>Provider fleet scorecard</h2>
+        <Link href="/analytics" className="small">Full scorecard →</Link>
+      </div>
+      <div className="card" style={{ padding: 0, marginBottom: 28 }}>
+        <table>
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th style={{ textAlign: "right" }}>Legs</th>
+              <th style={{ textAlign: "right" }}>Avg cost / leg</th>
+              <th style={{ textAlign: "right" }}>On-time</th>
+              <th style={{ textAlign: "right" }}>Type</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fleet.map((row, i) => {
+              const autonomous = row.provider === "drone" || row.provider === "autonomous_ev";
+              return (
+                <tr key={row.provider}>
+                  <td>
+                    <strong>{PROVIDER_LABELS[row.provider] ?? row.provider}</strong>
+                    {i === 0 && <span className="badge ok" style={{ marginLeft: 8 }}>cheapest</span>}
+                  </td>
+                  <td style={{ textAlign: "right" }}>{row.deliveries}</td>
+                  <td style={{ textAlign: "right" }}>{money(row.avgCostPerDelivery)}</td>
+                  <td style={{ textAlign: "right" }}>
+                    <span style={{ color: row.onTimeRate >= 0.9 ? "var(--ok)" : "var(--warn)" }}>
+                      {pct(row.onTimeRate)}
+                    </span>
+                  </td>
+                  <td style={{ textAlign: "right" }}>
+                    <span className={`badge ${autonomous ? "ok" : ""}`}>
+                      {autonomous ? "autonomy" : "human"}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* ── Recent purchase orders ───────────────────────────────────────── */}
+      <div className="row between" style={{ marginTop: 8 }}>
+        <h2 style={{ margin: 0 }}>Recent purchase orders</h2>
+      </div>
+      <div className="card" style={{ padding: 0, marginBottom: 28 }}>
+        <table>
+          <thead>
+            <tr>
+              <th>Part</th>
+              <th>Supplier</th>
+              <th>Priority</th>
+              <th style={{ textAlign: "right" }}>Amount</th>
+              <th style={{ textAlign: "right" }}>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recentPos.map((po) => {
+              const priority = po.requisition.aogEvent?.priority ?? "ROUTINE";
+              const priorityColor = priority === "AOG" ? "var(--aog)" : priority === "CRITICAL" ? "var(--warn)" : "var(--ok)";
+              return (
+                <tr key={po.id}>
+                  <td>
+                    <strong>{po.requisition.part.partNumber}</strong>
+                    <div className="small muted">{po.requisition.part.description}</div>
+                  </td>
+                  <td className="small">{po.supplier.name}</td>
+                  <td>
+                    <span className="small" style={{ color: priorityColor, fontWeight: 600 }}>{priority}</span>
+                  </td>
+                  <td style={{ textAlign: "right" }}>{money(po.totalPrice)}</td>
+                  <td style={{ textAlign: "right" }}>
+                    <span className={`badge ${po.status === "RECEIVED" ? "ok" : po.status === "ORDERED" ? "warn" : ""}`}>
+                      {po.status}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
