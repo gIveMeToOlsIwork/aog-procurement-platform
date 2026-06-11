@@ -32,6 +32,19 @@
 import { scryptSync } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 
+// Belt-and-braces: this seed WIPES every table. SQLite dev DBs are fair game,
+// but a Postgres URL means a real server — require explicit confirmation so a
+// mistyped command can't erase production (docker-compose's seed profile sets
+// SEED_CONFIRM=yes itself: invoking that profile is the confirmation).
+const dbUrl = process.env.DATABASE_URL ?? "";
+if (dbUrl.startsWith("postgres") && process.env.SEED_CONFIRM !== "yes") {
+  console.error(
+    "Refusing to seed a PostgreSQL database: this wipes ALL tables first.\n" +
+      "Set SEED_CONFIRM=yes to proceed.",
+  );
+  process.exit(1);
+}
+
 const prisma = new PrismaClient();
 
 const DAY_MS = 86_400_000;

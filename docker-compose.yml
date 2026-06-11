@@ -1,0 +1,79 @@
+# AOG Procurement & Logistics — full stack: Postgres + schema push + web.
+#
+#   docker compose up --build              # db + schema + web on :3000
+#   docker compose --profile seed up seed  # optional: load the demo scenario
+#
+# The `migrate` one-shot pushes the Prisma schema (no data touched) before the
+# web app starts. Seeding is a separate, explicitly-invoked profile because the
+# seed WIPES and reloads all tables — never run it against data you care about.
+
+name: aog-platform
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aog
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aog-local-dev}
+      POSTGRES_DB: aog
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aog -d aog"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  # One-shot: push the schema to Postgres. Uses the build stage (it has the
+  # Prisma CLI and the postgresql-flipped schema), then exits.
+  migrate:
+    build:
+      context: .
+      target: build
+    command: npx prisma db push --skip-generate
+    environment:
+      DATABASE_URL: postgresql://aog:${POSTGRES_PASSWORD:-aog-local-dev}@db:5432/aog
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Optional one-shot: load the demo HEMS scenario (3 users / 3 bases / stock /
+  # 90d demand history / dispatch legs). DESTRUCTIVE — wipes all tables first.
+  # seed.mjs refuses to touch a Postgres URL unless SEED_CONFIRM=yes (set here
+  # deliberately: invoking this profile IS the confirmation).
+  seed:
+    profiles: ["seed"]
+    build:
+      context: .
+      target: build
+    command: node prisma/seed.mjs
+    environment:
+      DATABASE_URL: postgresql://aog:${POSTGRES_PASSWORD:-aog-local-dev}@db:5432/aog
+      SEED_CONFIRM: "yes"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://aog:${POSTGRES_PASSWORD:-aog-local-dev}@db:5432/aog
+      # ERP mirror stays gated unless configured:
+      # ERPNEXT_URL: https://erp.example.com
+      # ERPNEXT_API_KEY: ...
+      # ERPNEXT_API_SECRET: ...
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
