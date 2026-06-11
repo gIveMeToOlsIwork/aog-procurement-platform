@@ -34,8 +34,10 @@ import { startStub } from "./stub-server.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 process.chdir(ROOT); // make every relative path below deterministic
 
-const STUB_PORT = 18080;
-const WEB_PORT = 3001; // NEVER 3000 — that is the user's dev server
+// Overridable so the pilot can coexist with a long-running demo stub or a
+// second checkout (e.g. PILOT_STUB_PORT=18081 npm run pilot:erp).
+const STUB_PORT = Number(process.env.PILOT_STUB_PORT ?? 18080);
+const WEB_PORT = Number(process.env.PILOT_WEB_PORT ?? 3001); // NEVER 3000 — the user's dev server
 const STUB_URL = `http://127.0.0.1:${STUB_PORT}`;
 const WEB_URL = `http://127.0.0.1:${WEB_PORT}`;
 const API_KEY = "pilot-key";

@@ -13,6 +13,7 @@ import { prisma } from "@/lib/db";
 import { loadNetwork } from "@/lib/network";
 import { ERP_DOC_KINDS, getErpStatus } from "@/lib/erp";
 import { isUrgent, statusClass } from "@/lib/aog";
+import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,8 @@ const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 export default async function Overview() {
+  // Real access control — middleware only checks cookie presence (see lib/auth.ts).
+  await requireUser();
   const [events, network, erp] = await Promise.all([
     prisma.aogEvent.findMany({
       orderBy: { declaredAt: "desc" },

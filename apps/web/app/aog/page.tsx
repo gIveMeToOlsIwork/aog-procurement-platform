@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { isUrgent, statusClass } from "@/lib/aog";
+import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function AogEvents() {
+  // Real access control — middleware only checks cookie presence (see lib/auth.ts).
+  await requireUser();
   const events = await prisma.aogEvent.findMany({
     orderBy: { declaredAt: "desc" },
     include: {

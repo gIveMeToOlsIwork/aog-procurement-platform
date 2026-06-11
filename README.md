@@ -23,6 +23,9 @@ npm run setup             # prisma generate + db push + seed
 npm run dev               # http://localhost:3000
 ```
 
+Log in as `approver@hems.example` / `aog-demo` — all seeded users share that
+password (the login page lists them; the approver role can also approve POs).
+
 The home page is an **operations overview** — a KPI grid (active AOG, reorder
 alerts, transfers, on-time rate, spend, ERP sync posture) deep-linking into each
 surface. Click **Declare AOG**, then walk the event: declare → request quotes →
@@ -98,7 +101,9 @@ list, drawn from the risks the roadmap has tracked from day one:
   is a future, separate decision.
 - **Real vendor autonomy APIs.** The EV/drone providers run on vendor-API-shaped
   simulations; swapping in a real vendor is a provider-class change, not a rewrite.
-- **PostgreSQL deployment hardening** (today's zero-setup default is SQLite) and
-  **real auth** — role-gated approvals are modeled but authentication is stubbed.
+- **PostgreSQL deployment hardening** (today's zero-setup default is SQLite).
+  **Auth is now real** — scrypt-hashed passwords, DB-backed sessions in an
+  httpOnly cookie, and role-gated server actions (`apps/web/lib/auth.ts`); what
+  remains on this front is the Postgres move itself.
 
 See the [roadmap](docs/ROADMAP.md) for what each phase shipped.

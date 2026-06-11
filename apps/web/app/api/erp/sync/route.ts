@@ -2,9 +2,13 @@
  * Programmatic ERP sync trigger — the same runErpSync()/getErpStatus() the
  * /erp dashboard uses, exposed over HTTP so the pilot harness
  * (scripts/erp-pilot) and, later, schedulers can drive and observe a sync
- * without a browser. Local/ops tooling only: like every other route in this
- * app there is no auth layer yet (see "production hardening" on the roadmap),
- * so do not expose this deployment to the open internet.
+ * without a browser.
+ *
+ * Auth note: this route is DELIBERATELY exempt from the session-cookie wall
+ * (middleware excludes all of /api, and this handler does not call
+ * requireUser) — the pilot harness is a headless fetch() with no cookie jar.
+ * Local/ops tooling only: do not expose this deployment to the open internet
+ * without putting machine credentials (an API token) in front of it.
  */
 
 import { NextResponse } from "next/server";

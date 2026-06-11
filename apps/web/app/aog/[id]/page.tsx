@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DEFAULT_PROVIDERS, rankQuotes, route, type DispatchRequest } from "@aog/core";
 import { prisma } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
 import {
   advanceShipment,
   approvePo,
@@ -43,6 +44,8 @@ interface CustodyEntry {
 }
 
 export default async function AogDetail({ params }: { params: Promise<{ id: string }> }) {
+  // Real access control — middleware only checks cookie presence (see lib/auth.ts).
+  await requireUser();
   const { id } = await params;
 
   const event = await prisma.aogEvent.findUnique({

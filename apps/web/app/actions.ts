@@ -14,6 +14,7 @@ import {
   startDispatch,
 } from "@aog/core";
 import { prisma } from "@/lib/db";
+import { requireRole, requireUser } from "@/lib/auth";
 import {
   CERT_TYPES,
   CONDITION_CODES,
@@ -22,6 +23,10 @@ import {
   type CertType,
   type ConditionCode,
 } from "@/lib/domain";
+
+// Every mutating action below opens with requireUser() (or requireRole() where
+// the action is authority-gated) — middleware only handles redirect UX, so
+// THIS is the auth boundary for writes (see apps/web/lib/auth.ts).
 
 // Notional central parts hub the dispatch originates from (Spokane-ish). Real
 // origin would be the supplier/warehouse location once those carry geo.
@@ -35,6 +40,9 @@ function str(formData: FormData, key: string): string {
 
 /** Declare an AOG event and open a requisition for the needed part. */
 export async function declareAog(formData: FormData) {
+  // The declarer is whoever is logged in — the audit trail records the real actor.
+  const declarer = await requireUser();
+
   const aircraftId = str(formData, "aircraftId");
   const partId = str(formData, "partId");
   const quantity = Math.max(1, Number(formData.get("quantity") ?? 1));
@@ -42,8 +50,6 @@ export async function declareAog(formData: FormData) {
   const melReference = (formData.get("melReference") as string) || null;
 
   const aircraft = await prisma.aircraft.findUniqueOrThrow({ where: { id: aircraftId } });
-  // In Phase 0 the declaring user is the seeded procurement user (auth is Phase 1+).
-  const declarer = await prisma.user.findFirstOrThrow({ where: { role: "PROCUREMENT" } });
 
   const event = await prisma.aogEvent.create({
     data: {
@@ -70,6 +76,8 @@ export async function declareAog(formData: FormData) {
  * Ranking/recommendation happens at display time via @aog/core's rankQuotes.
  */
 export async function requestQuotes(formData: FormData) {
+  await requireUser();
+
   const requisitionId = str(formData, "requisitionId");
   const eventId = str(formData, "eventId");
 
@@ -136,6 +144,8 @@ async function upsertNetworkSupplier(
 
 /** Select a quote -> raise a PO pending approval. */
 export async function selectQuote(formData: FormData) {
+  await requireUser();
+
   const quoteId = str(formData, "quoteId");
   const eventId = str(formData, "eventId");
 
@@ -157,13 +167,14 @@ export async function selectQuote(formData: FormData) {
   revalidatePath(`/aog/${eventId}`);
 }
 
-/** Approve the PO (role-gated to an APPROVER) -> part is ordered / on the way. */
+/** Approve the PO — role-gated: only an APPROVER (or ADMIN) commits the spend. */
 export async function approvePo(formData: FormData) {
+  // The session user IS the approver of record — no more "first approver on
+  // file": the audit trail now names who actually clicked approve.
+  const approver = await requireRole("APPROVER", "ADMIN");
+
   const poId = str(formData, "poId");
   const eventId = str(formData, "eventId");
-
-  const approver = await prisma.user.findFirst({ where: { role: "APPROVER" } });
-  if (!approver) throw new Error("No approver on file — approvals are role-gated.");
 
   // Approval clears the PO to order; the part starts moving only once dispatched.
   await prisma.purchaseOrder.update({
@@ -178,6 +189,8 @@ export async function approvePo(formData: FormData) {
  * Uses @aog/core to quote the provider (for ETA) and to seed chain of custody.
  */
 export async function dispatchVia(formData: FormData) {
+  await requireUser();
+
   const poId = str(formData, "poId");
   const eventId = str(formData, "eventId");
   const kind = str(formData, "providerKind") as ProviderKind;
@@ -222,6 +235,8 @@ export async function dispatchVia(formData: FormData) {
 
 /** Advance a shipment one step, appending a chain-of-custody event (Phase 1). */
 export async function advanceShipment(formData: FormData) {
+  await requireUser();
+
   const dispatchId = str(formData, "dispatchId");
   const eventId = str(formData, "eventId");
 
@@ -241,6 +256,8 @@ export async function advanceShipment(formData: FormData) {
 
 /** Receive goods with mandatory airworthiness certificate capture. */
 export async function receiveGoods(formData: FormData) {
+  await requireUser();
+
   const poId = str(formData, "poId");
   const eventId = str(formData, "eventId");
   const condition = str(formData, "condition") as ConditionCode;
@@ -262,6 +279,8 @@ export async function receiveGoods(formData: FormData) {
 
 /** Confirm install and close out the AOG event. */
 export async function resolveEvent(formData: FormData) {
+  await requireUser();
+
   const eventId = str(formData, "eventId");
   await prisma.aogEvent.update({
     where: { id: eventId },

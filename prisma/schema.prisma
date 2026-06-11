@@ -29,8 +29,28 @@ model User {
   role      String   @default("PROCUREMENT") // ADMIN | PROCUREMENT | APPROVER | MAINTENANCE_LIAISON
   createdAt DateTime @default(now())
 
+  // Production hardening — real auth. Format `scrypt:<saltHex>:<hashHex>`
+  // (see apps/web/lib/auth.ts). Null means this user cannot log in: useful for
+  // historical actors kept for audit-trail FKs without granting access.
+  passwordHash String?
+
   declaredEvents AogEvent[]      @relation("declaredBy")
   approvedPOs    PurchaseOrder[] @relation("approvedBy")
+  sessions       Session[]
+}
+
+// A server-side login session (production hardening — real auth). The browser
+// holds only the opaque session id in an httpOnly cookie (`aog_session`); all
+// authority lives in this row. Expired rows are deleted opportunistically on
+// lookup (apps/web/lib/auth.ts), so no separate sweeper is needed at dev scale.
+model Session {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
 }
 
 // ---------------------------------------------------------------------------

@@ -10,6 +10,7 @@
 
 import { summariseSpend, summariseSla, costPerProvider } from "@aog/core";
 import { loadNetwork } from "@/lib/network";
+import { requireUser } from "@/lib/auth";
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -25,6 +26,8 @@ const PROVIDER_LABELS: Record<string, string> = {
 const PRIORITY_TONE: Record<string, string> = { AOG: "var(--aog)", CRITICAL: "var(--warn)", ROUTINE: "var(--accent)" };
 
 export default async function AnalyticsDashboard() {
+  // Real access control — middleware only checks cookie presence (see lib/auth.ts).
+  await requireUser();
   const { spend: spendRecords, deliveries, source } = await loadNetwork();
   const spend = summariseSpend(spendRecords);
   const sla = summariseSla(deliveries);

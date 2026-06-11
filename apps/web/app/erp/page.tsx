@@ -13,6 +13,7 @@
 import type { ErpDocKind } from "@aog/core";
 import { ERP_DOC_KINDS, getErpStatus } from "@/lib/erp";
 import { syncToErp } from "./actions";
+import { requireUser } from "@/lib/auth";
 
 const KIND_LABELS: Record<ErpDocKind, string> = {
   supplier: "Suppliers",
@@ -25,6 +26,8 @@ const KIND_LABELS: Record<ErpDocKind, string> = {
 const ERP_ENV_VARS = ["ERPNEXT_URL", "ERPNEXT_API_KEY", "ERPNEXT_API_SECRET"];
 
 export default async function ErpDashboard() {
+  // Real access control — middleware only checks cookie presence (see lib/auth.ts).
+  await requireUser();
   const { configured, counts, failures, lastSyncedAt, total } = await getErpStatus();
 
   const pending = ERP_DOC_KINDS.reduce((sum, k) => sum + counts[k].pending, 0);

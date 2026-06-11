@@ -29,6 +29,7 @@
 //
 // Run with: npm run db:seed  (after db:push)
 
+import { scryptSync } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
@@ -38,9 +39,24 @@ const HOUR_MS = 3_600_000;
 const now = new Date();
 const daysAgo = (d) => new Date(now.getTime() - d * DAY_MS);
 
+// ---------------------------------------------------------------------------
+// Demo auth — every seeded user shares one password so the demo is friction-free.
+// Same `scrypt:<saltHex>:<hashHex>` format apps/web/lib/auth.ts produces and
+// verifies; the salt is deterministic here (seed data only — real signups go
+// through hashPassword(), which random-salts) so reseeding is reproducible.
+// ---------------------------------------------------------------------------
+const DEMO_PASSWORD = "aog-demo";
+const DEMO_SALT = Buffer.from("aog-demo-seed-salt");
+const demoPasswordHash = `scrypt:${DEMO_SALT.toString("hex")}:${scryptSync(
+  DEMO_PASSWORD,
+  DEMO_SALT,
+  64,
+).toString("hex")}`;
+
 async function main() {
   // Wipe in FK-safe order so the seed is idempotent. Children before parents;
-  // ConsumptionEvent (Phase 4) added to the chain.
+  // ConsumptionEvent (Phase 4) added to the chain; Session before User (auth).
+  await prisma.session.deleteMany();
   await prisma.dispatchJob.deleteMany();
   await prisma.goodsReceipt.deleteMany();
   await prisma.purchaseOrder.deleteMany();
@@ -57,16 +73,31 @@ async function main() {
   await prisma.user.deleteMany();
 
   // ---------------------------------------------------------------------------
-  // People
+  // People — all log in with DEMO_PASSWORD (printed at the end of the run).
   // ---------------------------------------------------------------------------
   const proc = await prisma.user.create({
-    data: { email: "proc@hems.example", name: "Pat Procurement", role: "PROCUREMENT" },
+    data: {
+      email: "proc@hems.example",
+      name: "Pat Procurement",
+      role: "PROCUREMENT",
+      passwordHash: demoPasswordHash,
+    },
   });
   const approver = await prisma.user.create({
-    data: { email: "approver@hems.example", name: "Avery Approver", role: "APPROVER" },
+    data: {
+      email: "approver@hems.example",
+      name: "Avery Approver",
+      role: "APPROVER",
+      passwordHash: demoPasswordHash,
+    },
   });
   const liaison = await prisma.user.create({
-    data: { email: "liaison@hems.example", name: "Morgan Maintenance", role: "MAINTENANCE_LIAISON" },
+    data: {
+      email: "liaison@hems.example",
+      name: "Morgan Maintenance",
+      role: "MAINTENANCE_LIAISON",
+      passwordHash: demoPasswordHash,
+    },
   });
 
   // ---------------------------------------------------------------------------
@@ -402,6 +433,11 @@ async function main() {
       `(${consumptionUnits} units), ${aogEvents} AOG events, ${requisitions} requisitions, ` +
       `${pos} purchase orders (${ordered} ORDERED / ${received} RECEIVED), ${dispatch} dispatch legs.`,
   );
+
+  console.log("\nDemo logins (shared password \"" + DEMO_PASSWORD + "\"):");
+  for (const u of [proc, approver, liaison]) {
+    console.log(`  ${u.email}  (${u.role})`);
+  }
 }
 
 main()

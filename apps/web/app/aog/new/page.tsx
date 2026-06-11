@@ -2,10 +2,13 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { declareAog } from "@/app/actions";
 import { PRIORITIES } from "@/lib/domain";
+import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewAogPage() {
+  // Real access control — middleware only checks cookie presence (see lib/auth.ts).
+  await requireUser();
   const [aircraft, parts] = await Promise.all([
     prisma.aircraft.findMany({ include: { base: true }, orderBy: { tailNumber: "asc" } }),
     prisma.part.findMany({ orderBy: { partNumber: "asc" } }),

@@ -11,8 +11,11 @@
 
 import { planReorders, recommendTransfers, zForServiceLevel } from "@aog/core";
 import { loadNetwork } from "@/lib/network";
+import { requireUser } from "@/lib/auth";
 
 export default async function PlanningDashboard() {
+  // Real access control — middleware only checks cookie presence (see lib/auth.ts).
+  await requireUser();
   const { positions, demand, params, baseLocations, bases, parts, source } =
     await loadNetwork();
 
