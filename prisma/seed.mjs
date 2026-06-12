@@ -29,6 +29,7 @@
 //
 // Run with: npm run db:seed  (after db:push)
 
+import { readFileSync } from "node:fs";
 import { scryptSync } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 
@@ -129,17 +130,35 @@ async function main() {
   });
 
   // ---------------------------------------------------------------------------
-  // Aircraft
+  // Aircraft — REAL airframes when prisma/data/real-fleet.json exists (genuine
+  // FAA-registry N-numbers/serials/types, built by scripts/ingest/faa-fleet.mjs;
+  // mostly Life Flight Network, the actual PNW HEMS operator). Falls back to
+  // the three fictional tails so a fresh clone seeds without the ingest step.
   // ---------------------------------------------------------------------------
-  const acSea = await prisma.aircraft.create({
-    data: { tailNumber: "N911HM", type: "Airbus H135", baseId: sea.id },
-  });
-  const acYak = await prisma.aircraft.create({
-    data: { tailNumber: "N912HM", type: "Bell 429", baseId: yak.id },
-  });
-  const acEat = await prisma.aircraft.create({
-    data: { tailNumber: "N913HM", type: "Airbus H145", baseId: eat.id },
-  });
+  let fleet;
+  try {
+    fleet = JSON.parse(readFileSync(new URL("./data/real-fleet.json", import.meta.url))).aircraft;
+  } catch {
+    fleet = [
+      { tailNumber: "N911HM", type: "Airbus H135" },
+      { tailNumber: "N912HM", type: "Bell 429" },
+      { tailNumber: "N913HM", type: "Airbus H145" },
+    ];
+  }
+  // Round-robin across bases; the first aircraft landing on each base anchors
+  // that base's AOG events below (same roles the old fixed trio played).
+  const baseRotation = [sea, yak, eat];
+  const anchorByBase = new Map();
+  for (let i = 0; i < fleet.length; i++) {
+    const base = baseRotation[i % baseRotation.length];
+    const ac = await prisma.aircraft.create({
+      data: { tailNumber: fleet[i].tailNumber, type: fleet[i].type, baseId: base.id },
+    });
+    if (!anchorByBase.has(base.id)) anchorByBase.set(base.id, ac);
+  }
+  const acSea = anchorByBase.get(sea.id);
+  const acYak = anchorByBase.get(yak.id);
+  const acEat = anchorByBase.get(eat.id);
 
   // ---------------------------------------------------------------------------
   // Parts — Phase-4 replenishment policy fields drive the planning dashboard.

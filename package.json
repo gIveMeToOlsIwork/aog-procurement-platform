@@ -10,7 +10,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "npm --workspace apps/web run dev",
+    "dev": "node scripts/dev.mjs",
     "build": "npm --workspace apps/web run build",
     "start": "npm --workspace apps/web run start",
     "typecheck": "npm --workspace apps/web run typecheck",

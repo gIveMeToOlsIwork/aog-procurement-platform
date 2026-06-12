@@ -1,0 +1,87 @@
+{
+  "source": "FAA Releasable Aircraft Registry (registry.faa.gov)",
+  "note": "Genuine N-numbers/serials/registrants; selected for HEMS model families + air-medical operators.",
+  "aircraft": [
+    {
+      "tailNumber": "N840LF",
+      "serial": "1114",
+      "yearMfr": "2014",
+      "registrant": "LIFE FLIGHT NETWORK LLC",
+      "state": "OR",
+      "type": "Airbus H135",
+      "faaModel": "EC135 P2+"
+    },
+    {
+      "tailNumber": "N847LF",
+      "serial": "0534",
+      "yearMfr": "2007",
+      "registrant": "LIFE FLIGHT NETWORK LLC",
+      "state": "OR",
+      "type": "Airbus H135",
+      "faaModel": "EC 135 P2+"
+    },
+    {
+      "tailNumber": "N911AX",
+      "serial": "0021",
+      "yearMfr": "1997",
+      "registrant": "GUARDIAN FLIGHT HOLDINGS INC",
+      "state": "AK",
+      "type": "Airbus H135",
+      "faaModel": "EC135T1"
+    },
+    {
+      "tailNumber": "N435LF",
+      "serial": "21232",
+      "yearMfr": null,
+      "registrant": "LIFE FLIGHT NETWORK LLC",
+      "state": "OR",
+      "type": "Airbus H145",
+      "faaModel": "MBB-BK117 D-3"
+    },
+    {
+      "tailNumber": "N843LF",
+      "serial": "20219",
+      "yearMfr": "2018",
+      "registrant": "LIFE FLIGHT NETWORK LLC",
+      "state": "OR",
+      "type": "Airbus H145",
+      "faaModel": "MBB-BK 117 D-2"
+    },
+    {
+      "tailNumber": "N844LF",
+      "serial": "21229",
+      "yearMfr": "2023",
+      "registrant": "LIFE FLIGHT NETWORK LLC",
+      "state": "OR",
+      "type": "Airbus H145",
+      "faaModel": "MBB-BK117 D-3"
+    },
+    {
+      "tailNumber": "N429LF",
+      "serial": "57386",
+      "yearMfr": "2020",
+      "registrant": "LIFE FLIGHT NETWORK LLC",
+      "state": "OR",
+      "type": "Bell 429",
+      "faaModel": "429"
+    },
+    {
+      "tailNumber": "N430LF",
+      "serial": "57392",
+      "yearMfr": "2020",
+      "registrant": "LIFE FLIGHT NETWORK LLC",
+      "state": "OR",
+      "type": "Bell 429",
+      "faaModel": "429"
+    },
+    {
+      "tailNumber": "N431LF",
+      "serial": "57399",
+      "yearMfr": "2020",
+      "registrant": "LIFE FLIGHT NETWORK LLC",
+      "state": "OR",
+      "type": "Bell 429",
+      "faaModel": "429"
+    }
+  ]
+}

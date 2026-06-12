@@ -14,6 +14,7 @@ import { loadNetwork } from "@/lib/network";
 import { ERP_DOC_KINDS, getErpStatus } from "@/lib/erp";
 import { isUrgent, statusClass } from "@/lib/aog";
 import { requireUser } from "@/lib/auth";
+import { getBaseWeather, type BaseWeather } from "@/lib/weather";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +93,23 @@ export default async function Overview() {
   // ERP mirror: pending = drifted from the books, synced = hash matches.
   const erpPending = ERP_DOC_KINDS.reduce((sum, k) => sum + erp.counts[k].pending, 0);
   const erpSynced = ERP_DOC_KINDS.reduce((sum, k) => sum + erp.counts[k].synced, 0);
+
+  // Live weather per base (NWS, cached 5 min; null when a base lacks coords or
+  // NWS is down — the card degrades to "wx unavailable" rather than blocking).
+  const weatherByBase = new Map<string, BaseWeather | null>(
+    await Promise.all(
+      bases.map(async (b): Promise<[string, BaseWeather | null]> => [
+        b.id,
+        b.lat != null && b.lng != null ? await getBaseWeather(b.lat, b.lng) : null,
+      ]),
+    ),
+  );
+  const CATEGORY_TONE: Record<string, string> = {
+    VFR: "ok",
+    MVFR: "warn",
+    IFR: "aog",
+    LIFR: "aog",
+  };
 
   return (
     <>
@@ -220,16 +238,32 @@ export default async function Overview() {
           const hasAog = b.aogEvents.length > 0;
           const stockCount = b.stock.reduce((s, i) => s + i.quantity, 0);
           const partTypes = new Set(b.stock.map((i) => i.part.partNumber)).size;
+          const wx = weatherByBase.get(b.id) ?? null;
           return (
             <div key={b.id} className="card">
               <div className="row between">
                 <strong>{b.name}</strong>
-                <span className={`badge ${hasAog ? "aog" : "ok"}`}>
-                  {hasAog ? `${b.aogEvents.length} AOG` : "nominal"}
+                <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+                  {wx?.category && (
+                    <span
+                      className={`badge ${CATEGORY_TONE[wx.category]}`}
+                      title={`${wx.stationId}: ${wx.conditions} · ceiling ${wx.ceilingFt ?? "unlimited"} ft · vis ${wx.visibilitySM ?? "—"} SM`}
+                    >
+                      {wx.category}
+                    </span>
+                  )}
+                  <span className={`badge ${hasAog ? "aog" : "ok"}`}>
+                    {hasAog ? `${b.aogEvents.length} AOG` : "nominal"}
+                  </span>
                 </span>
               </div>
               <div className="small muted" style={{ marginTop: 6 }}>
                 {b.code} · {b.isRural ? "rural" : "hub"}
+                {wx
+                  ? ` · ${wx.conditions}${wx.tempC !== null ? `, ${wx.tempC}°C` : ""}${
+                      wx.windKt !== null ? `, wind ${wx.windKt} kt` : ""
+                    } (live NWS)`
+                  : " · wx unavailable"}
               </div>
               <div className="row" style={{ gap: 16, marginTop: 10 }}>
                 <div>
