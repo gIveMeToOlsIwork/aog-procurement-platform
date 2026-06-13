@@ -22,6 +22,17 @@ import { createSession, hashPassword, sanitizeNextPath, verifyPassword } from "@
 /** Compared against when the email is unknown, so both paths pay for scrypt. */
 const DUMMY_HASH = hashPassword("not-a-real-password");
 
+/**
+ * 303 with a RELATIVE Location (RFC 9110 allows it; every browser resolves it
+ * against the current origin). NextResponse.redirect() would need an absolute
+ * URL built from request.url — but behind a proxy/tunnel request.url reflects
+ * the dev server's own address (localhost:3000), not the host the browser is
+ * on, sending phones/external visitors to a dead localhost URL.
+ */
+function seeOther(location: string): NextResponse {
+  return new NextResponse(null, { status: 303, headers: { Location: location } });
+}
+
 export async function POST(request: Request) {
   const form = await request.formData();
   const email = String(form.get("email") ?? "").trim().toLowerCase();
@@ -34,12 +45,11 @@ export async function POST(request: Request) {
     : (verifyPassword(password, DUMMY_HASH), false);
 
   if (!ok || !user) {
-    const back = new URL("/login", request.url);
-    back.searchParams.set("error", "1");
-    if (next !== "/") back.searchParams.set("next", next); // keep the destination across a retry
-    return NextResponse.redirect(back, 303);
+    const back = new URLSearchParams({ error: "1" });
+    if (next !== "/") back.set("next", next); // keep the destination across a retry
+    return seeOther(`/login?${back}`);
   }
 
   await createSession(user.id);
-  return NextResponse.redirect(new URL(next, request.url), 303);
+  return seeOther(next);
 }

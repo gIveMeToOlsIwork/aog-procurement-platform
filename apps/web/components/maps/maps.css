@@ -1,0 +1,233 @@
+/* Map panels — Leaflet tuned to the mountain-lake glass design.
+   The dark CARTO basemap runs at low opacity / boosted contrast so it reads
+   as a watermark inside the frosted card, never a foreign bright slab; all
+   markers, lines and chrome render full-contrast above it. Everything is
+   scoped under .map-card / .map-viewport so Leaflet's stylesheet stays
+   untouched elsewhere. */
+
+/* --- Panel chrome ---------------------------------------------------------- */
+
+.map-head {
+  padding: 14px 16px 0;
+}
+
+.map-status {
+  white-space: nowrap;
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 8px 0 12px;
+}
+
+.map-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.map-chip-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* Legend stand-ins for the non-text markers. */
+.chip-ring {
+  width: 9px;
+  height: 9px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+}
+
+.chip-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b5ecff;
+  animation: mk-pulse 2.4s var(--ease) infinite;
+}
+
+/* --- Viewport -------------------------------------------------------------- */
+
+.map-viewport {
+  position: relative;
+  height: 340px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.map-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+/* Overlay chip when the panel has data but nothing to plot (sits above the
+   tile/marker panes at z 200–600, below Leaflet controls at 800+). */
+.map-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.map-empty span {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(0, 60, 95, 0.75);
+  color: var(--muted);
+  font-size: 13px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* --- Leaflet, re-skinned ----------------------------------------------------- */
+
+.map-viewport .map-canvas,
+.map-viewport .leaflet-container {
+  width: 100%;
+  height: 100%;
+  font: inherit;
+  /* Deep-water wash behind the dimmed tiles, in place of Leaflet's grey. */
+  background: rgba(0, 40, 70, 0.3);
+}
+
+/* The basemap as a watermark: low opacity, contrast up, saturation down, so
+   coastlines and labels stay legible while the glass keeps its harmony. */
+.map-viewport .leaflet-tile-pane {
+  opacity: 0.45;
+  filter: contrast(1.3) saturate(0.7);
+}
+
+.map-viewport .leaflet-control-attribution {
+  background: rgba(0, 40, 70, 0.55);
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 10px;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.map-viewport .leaflet-control-attribution a {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+/* Zoom control as small glass buttons instead of solid white squares. */
+.map-viewport .leaflet-bar {
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+.map-viewport .leaflet-bar a {
+  background: rgba(0, 70, 108, 0.78);
+  color: var(--text);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.map-viewport .leaflet-bar a:hover {
+  background: rgba(0, 95, 138, 0.85);
+  color: var(--text);
+}
+
+.map-viewport .leaflet-bar a.leaflet-disabled {
+  background: rgba(0, 70, 108, 0.45);
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.map-viewport .leaflet-tooltip {
+  background: rgba(0, 60, 95, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: var(--shadow);
+}
+
+.map-viewport .leaflet-tooltip-top::before {
+  border-top-color: rgba(0, 60, 95, 0.92);
+}
+
+/* --- Markers (Leaflet divIcons) ------------------------------------------------ */
+
+.map-divicon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+}
+
+/* Base: an ice ring over the deep water. */
+.mk-base {
+  width: 11px;
+  height: 11px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: rgba(0, 70, 108, 0.45);
+  box-shadow: 0 0 8px rgba(224, 248, 255, 0.45);
+}
+
+/* Aircraft glyphs: ✚ rotor, ▲ fixed-wing (rotated inline to live heading). */
+.mk-air {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 3px rgba(0, 30, 55, 0.9), 0 0 6px rgba(224, 248, 255, 0.35);
+}
+
+.mk-air.mk-fw {
+  font-size: 13px;
+}
+
+/* Live transponder: icy tint + the slow pulse (same breath as the glimmer). */
+.mk-air.mk-live {
+  color: #b5ecff;
+  animation: mk-pulse 2.4s var(--ease) infinite;
+}
+
+/* Grounded/AOG outranks live for colour — declared after .mk-live on purpose. */
+.mk-air.mk-aog {
+  color: var(--aog);
+}
+
+@keyframes mk-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(181, 236, 255, 0.45); }
+  60% { box-shadow: 0 0 0 8px rgba(181, 236, 255, 0); }
+}
+
+/* Dispatch-leg endpoint dot. */
+.mk-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 5px rgba(224, 248, 255, 0.5);
+}
+
+/* Mode glyph at a leg's midpoint (colour inlined per mode). */
+.mk-mode {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 14px;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgba(0, 30, 55, 0.9);
+}

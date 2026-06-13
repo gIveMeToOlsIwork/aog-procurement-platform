@@ -7,7 +7,10 @@
 import { NextResponse } from "next/server";
 import { destroySession } from "@/lib/auth";
 
-export async function POST(request: Request) {
+export async function POST() {
   await destroySession();
-  return NextResponse.redirect(new URL("/login", request.url), 303);
+  // Relative Location, not NextResponse.redirect(new URL(..., request.url)):
+  // behind a proxy/tunnel request.url is the dev server's own localhost
+  // address, which external browsers can't reach.
+  return new NextResponse(null, { status: 303, headers: { Location: "/login" } });
 }

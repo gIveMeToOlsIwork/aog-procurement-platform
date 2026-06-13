@@ -3,8 +3,10 @@
  * posture across every domain, each KPI tile deep-linking into its dashboard:
  * AOG events (Prisma), reorder alerts & transfers (planReorders /
  * recommendTransfers over loadNetwork(), exactly as /planning runs them),
- * spend & SLA rollups (summariseSpend / summariseSla, as /analytics), and the
- * ERP financial mirror (getErpStatus()). All server-side, all read-only.
+ * spend & SLA rollups (summariseSpend / summariseSla, as /analytics), the
+ * ERP financial mirror (getErpStatus()), and the live fleet & logistics maps
+ * (getFleetMapPayload() for first paint; the panels poll /api/map after).
+ * All server-side, all read-only.
  */
 
 import Link from "next/link";
@@ -15,6 +17,9 @@ import { ERP_DOC_KINDS, getErpStatus } from "@/lib/erp";
 import { isUrgent, statusClass } from "@/lib/aog";
 import { requireUser } from "@/lib/auth";
 import { getBaseWeather, type BaseWeather } from "@/lib/weather";
+import { getFleetMapPayload } from "@/lib/fleet-map";
+import { FleetMap } from "@/components/maps/FleetMap";
+import { LogisticsMap } from "@/components/maps/LogisticsMap";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +29,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 export default async function Overview() {
   // Real access control — middleware only checks cookie presence (see lib/auth.ts).
   await requireUser();
-  const [events, network, erp, bases, recentPos] = await Promise.all([
+  const [events, network, erp, bases, recentPos, fleetMap] = await Promise.all([
     prisma.aogEvent.findMany({
       orderBy: { declaredAt: "desc" },
       include: {
@@ -50,6 +55,7 @@ export default async function Overview() {
         requisition: { include: { part: true, aogEvent: true } },
       },
     }),
+    getFleetMapPayload(),
   ]);
 
   // Active AOG posture straight from the operational tables.
@@ -287,6 +293,15 @@ export default async function Overview() {
             </div>
           );
         })}
+      </div>
+
+      {/* ── Live fleet & logistics maps ──────────────────────────────────── */}
+      <div className="row between" style={{ marginTop: 8 }}>
+        <h2 style={{ margin: 0 }}>Live fleet & logistics</h2>
+      </div>
+      <div className="grid wide">
+        <FleetMap initialData={fleetMap} />
+        <LogisticsMap initialData={fleetMap} />
       </div>
 
       {/* ── Supplier spend & recent orders ───────────────────────────────── */}

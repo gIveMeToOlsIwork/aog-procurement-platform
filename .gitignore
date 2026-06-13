@@ -24,3 +24,6 @@ scripts/erp-pilot/*.log
 # personal Claude Code settings (not shared)
 .claude/settings.local.json
 .cache/
+
+# Stray credential exports (ERPNext key dumps etc.) must never be committed
+frappe_api_keys.csv
