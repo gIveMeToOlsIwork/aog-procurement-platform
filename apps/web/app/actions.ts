@@ -18,12 +18,15 @@ import { requireRole, requireUser } from "@/lib/auth";
 import {
   CERT_TYPES,
   CONDITION_CODES,
+  PRIORITIES,
   fromDbToken,
   toDbToken,
   type CertType,
   type ConditionCode,
+  type Priority,
 } from "@/lib/domain";
 import { ORIGIN_HUB } from "@/lib/geo";
+import { parseCustody } from "@/lib/aog";
 
 // Every mutating action below opens with requireUser() (or requireRole() where
 // the action is authority-gated) — middleware only handles redirect UX, so
@@ -35,6 +38,18 @@ function str(formData: FormData, key: string): string {
   return v;
 }
 
+/**
+ * Parse a positive-integer form field defensively. Anything that isn't a finite
+ * integer >= 1 (e.g. "abc" → NaN) falls back to `fallback`, and the value is
+ * capped at `max` so a hostile quantity can't overflow into a PO total that is
+ * mirrored verbatim into the ERP. The /aog/new form only submits a valid count;
+ * this guards the untrusted-payload edge the way str() does for text.
+ */
+function posInt(formData: FormData, key: string, fallback = 1, max = 9999): number {
+  const n = Number(formData.get(key) ?? fallback);
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, max) : fallback;
+}
+
 /** Declare an AOG event and open a requisition for the needed part. */
 export async function declareAog(formData: FormData) {
   // The declarer is whoever is logged in — the audit trail records the real actor.
@@ -42,8 +57,12 @@ export async function declareAog(formData: FormData) {
 
   const aircraftId = str(formData, "aircraftId");
   const partId = str(formData, "partId");
-  const quantity = Math.max(1, Number(formData.get("quantity") ?? 1));
+  const quantity = posInt(formData, "quantity");
   const priority = str(formData, "priority");
+  // priority is a free String column with a fixed vocabulary (drives analytics
+  // buckets, badge tones, and the ERP aog_priority field) — reject anything
+  // out-of-vocabulary rather than persist it, mirroring receiveGoods.
+  if (!PRIORITIES.includes(priority as Priority)) throw new Error("Invalid priority.");
   const melReference = (formData.get("melReference") as string) || null;
 
   const aircraft = await prisma.aircraft.findUniqueOrThrow({ where: { id: aircraftId } });
@@ -240,7 +259,10 @@ export async function advanceShipment(formData: FormData) {
   const job = await prisma.dispatchJob.findUniqueOrThrow({ where: { id: dispatchId } });
   const snap = {
     state: fromDbToken(job.status) as ReturnType<typeof startDispatch>["state"],
-    custody: JSON.parse(job.custodyLog ?? "[]"),
+    // parseCustody yields the persisted shape (string `at`); core's CustodyEvent
+    // dates the field, so revive it. advanceDispatch only appends to this list
+    // and we JSON.stringify the result, so the round-trip is lossless.
+    custody: parseCustody(job.custodyLog).map((c) => ({ ...c, at: new Date(c.at) })),
   };
   const next = advanceDispatch(snap, fromDbToken(job.providerKind) as ProviderKind, job.providerRef ?? "");
 

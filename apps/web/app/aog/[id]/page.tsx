@@ -22,6 +22,7 @@ import {
   QUOTE_SOURCE_LABELS,
 } from "@/lib/domain";
 import { ORIGIN_HUB } from "@/lib/geo";
+import { parseCustody, type CustodyEntry } from "@/lib/aog";
 
 export const dynamic = "force-dynamic";
 
@@ -35,12 +36,6 @@ const STEPS = [
   "Received",
   "Resolved",
 ] as const;
-
-interface CustodyEntry {
-  at: string;
-  holder: string;
-  note?: string;
-}
 
 export default async function AogDetail({ params }: { params: Promise<{ id: string }> }) {
   // Real access control — middleware only checks cookie presence (see lib/auth.ts).
@@ -115,7 +110,7 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
     routing = await route(DEFAULT_PROVIDERS, request);
   }
 
-  const custody: CustodyEntry[] = dispatch?.custodyLog ? JSON.parse(dispatch.custodyLog) : [];
+  const custody: CustodyEntry[] = parseCustody(dispatch?.custodyLog);
 
   return (
     <>

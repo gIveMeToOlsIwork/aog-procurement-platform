@@ -49,6 +49,16 @@ export interface ERPNextConfig {
   apiSecret: string;
   /** Injectable for tests; defaults to the global fetch. */
   fetchImpl?: typeof fetch;
+  /**
+   * Per-request HTTP timeout (ms); defaults to 10s. Every other outbound
+   * integration bounds its fetches (weather 5s, opensky 5s/8s) — without a
+   * bound a hung ERPNext stalls runSync/reconcile forever, and because
+   * runErpSync is coalesced by a module-scope in-flight guard, one stuck run
+   * wedges every later "Sync now" and pilot POST. The default stays generous so
+   * a healthy PUT never trips it; a tripped request lands in the existing
+   * fail-soft path (push → "failed" result, fetchDoc → "error" finding).
+   */
+  timeoutMs?: number;
 }
 
 /** Our doc kinds → ERPNext DocType names (URL-encoded when used in paths). */
@@ -123,6 +133,7 @@ export class ERPNextConnector implements ErpConnector, ErpReader {
   private readonly apiKey: string;
   private readonly apiSecret: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
 
   constructor(config: ERPNextConfig) {
     // Tolerate a trailing slash in config so URLs never double up.
@@ -130,6 +141,7 @@ export class ERPNextConnector implements ErpConnector, ErpReader {
     this.apiKey = config.apiKey;
     this.apiSecret = config.apiSecret;
     this.fetchImpl = config.fetchImpl ?? fetch;
+    this.timeoutMs = config.timeoutMs ?? 10_000;
   }
 
   private headers(): Record<string, string> {
@@ -146,6 +158,7 @@ export class ERPNextConnector implements ErpConnector, ErpReader {
       const res = await this.fetchImpl(`${this.baseUrl}/api/method/ping`, {
         method: "GET",
         headers: this.headers(),
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
       return res.ok;
     } catch {
@@ -171,6 +184,7 @@ export class ERPNextConnector implements ErpConnector, ErpReader {
         method: update ? "PUT" : "POST",
         headers: this.headers(),
         body: JSON.stringify(toErpNextPayload(doc)),
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
 
       if (!res.ok) {
@@ -223,7 +237,11 @@ export class ERPNextConnector implements ErpConnector, ErpReader {
     const url = `${this.baseUrl}/api/resource/${docType}/${encodeURIComponent(externalId)}`;
 
     try {
-      const res = await this.fetchImpl(url, { method: "GET", headers: this.headers() });
+      const res = await this.fetchImpl(url, {
+        method: "GET",
+        headers: this.headers(),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
       if (res.status === 404) return { status: "missing" };
       if (!res.ok) {
         const body = await res.text().catch(() => "");
