@@ -23,14 +23,11 @@ import {
   type CertType,
   type ConditionCode,
 } from "@/lib/domain";
+import { ORIGIN_HUB } from "@/lib/geo";
 
 // Every mutating action below opens with requireUser() (or requireRole() where
 // the action is authority-gated) — middleware only handles redirect UX, so
 // THIS is the auth boundary for writes (see apps/web/lib/auth.ts).
-
-// Notional central parts hub the dispatch originates from (Spokane-ish). Real
-// origin would be the supplier/warehouse location once those carry geo.
-const ORIGIN_HUB = { lat: 47.6, lng: -117.4 };
 
 function str(formData: FormData, key: string): string {
   const v = formData.get(key);

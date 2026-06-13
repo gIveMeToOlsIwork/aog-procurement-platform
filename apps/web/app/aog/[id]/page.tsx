@@ -21,10 +21,9 @@ import {
   PROVIDER_LABELS,
   QUOTE_SOURCE_LABELS,
 } from "@/lib/domain";
+import { ORIGIN_HUB } from "@/lib/geo";
 
 export const dynamic = "force-dynamic";
-
-const ORIGIN_HUB = { lat: 47.6, lng: -117.4 };
 
 const STEPS = [
   "Declared",

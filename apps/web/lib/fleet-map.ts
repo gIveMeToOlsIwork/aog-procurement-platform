@@ -18,6 +18,7 @@
 import { prisma } from "@/lib/db";
 import { getFleetStates, type LiveState } from "@/lib/opensky";
 import { PROVIDER_LABELS } from "@/lib/domain";
+import { ORIGIN_HUB } from "@/lib/geo";
 
 export type MapBase = { code: string; name: string; lat: number; lon: number };
 export type MapAircraft = {
@@ -46,12 +47,6 @@ export type FleetMapPayload = {
   aircraft: MapAircraft[];
   legs: MapLeg[];
 };
-
-// DispatchJob persists no origin: at dispatch time the request is built from
-// this notional Spokane parts hub (third copy — see app/actions.ts and
-// app/aog/[id]/page.tsx; hoisting all three to one export is a pending
-// cleanup). Every leg fans out from here until suppliers carry geo.
-const ORIGIN_HUB = { lat: 47.6, lon: -117.4, label: "Spokane parts hub" };
 
 // Only these statuses have a vehicle actually moving: QUOTED legs have not
 // left yet, and the settled set (DELIVERED/FAILED/CANCELLED) has stopped.
@@ -189,7 +184,7 @@ export async function getFleetMapPayload(): Promise<FleetMapPayload> {
       id: job.id,
       mode: job.providerKind.toLowerCase().replace(/_/g, "-"),
       status: job.status.toLowerCase().replace(/_/g, "-"),
-      from: { lat: ORIGIN_HUB.lat, lon: ORIGIN_HUB.lon, label: ORIGIN_HUB.label },
+      from: { lat: ORIGIN_HUB.lat, lon: ORIGIN_HUB.lng, label: ORIGIN_HUB.label },
       to: { lat: dest.lat, lon: dest.lng, label: dest.name },
     });
   }
