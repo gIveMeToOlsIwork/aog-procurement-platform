@@ -1,6 +1,6 @@
 {
   "source": "FAA Releasable Aircraft Registry (registry.faa.gov)",
-  "note": "Genuine N-numbers/serials/registrants; selected for HEMS model families + air-medical operators.",
+  "note": "Genuine N-numbers/serials/registrants; selected for HEMS rotorcraft + fixed-wing air-ambulance model families + air-medical operators.",
   "aircraft": [
     {
       "tailNumber": "N840LF",
@@ -9,7 +9,8 @@
       "registrant": "LIFE FLIGHT NETWORK LLC",
       "state": "OR",
       "type": "Airbus H135",
-      "faaModel": "EC135 P2+"
+      "faaModel": "EC135 P2+",
+      "icao24": "ab80d9"
     },
     {
       "tailNumber": "N847LF",
@@ -18,7 +19,8 @@
       "registrant": "LIFE FLIGHT NETWORK LLC",
       "state": "OR",
       "type": "Airbus H135",
-      "faaModel": "EC 135 P2+"
+      "faaModel": "EC 135 P2+",
+      "icao24": "ab9ada"
     },
     {
       "tailNumber": "N911AX",
@@ -27,7 +29,8 @@
       "registrant": "GUARDIAN FLIGHT HOLDINGS INC",
       "state": "AK",
       "type": "Airbus H135",
-      "faaModel": "EC135T1"
+      "faaModel": "EC135T1",
+      "icao24": "ac9a78"
     },
     {
       "tailNumber": "N435LF",
@@ -36,7 +39,8 @@
       "registrant": "LIFE FLIGHT NETWORK LLC",
       "state": "OR",
       "type": "Airbus H145",
-      "faaModel": "MBB-BK117 D-3"
+      "faaModel": "MBB-BK117 D-3",
+      "icao24": "a536b1"
     },
     {
       "tailNumber": "N843LF",
@@ -45,7 +49,8 @@
       "registrant": "LIFE FLIGHT NETWORK LLC",
       "state": "OR",
       "type": "Airbus H145",
-      "faaModel": "MBB-BK 117 D-2"
+      "faaModel": "MBB-BK 117 D-2",
+      "icao24": "ab8bfe"
     },
     {
       "tailNumber": "N844LF",
@@ -54,7 +59,28 @@
       "registrant": "LIFE FLIGHT NETWORK LLC",
       "state": "OR",
       "type": "Airbus H145",
-      "faaModel": "MBB-BK117 D-3"
+      "faaModel": "MBB-BK117 D-3",
+      "icao24": "ab8fb5"
+    },
+    {
+      "tailNumber": "N203DH",
+      "serial": "BB-1845",
+      "yearMfr": null,
+      "registrant": "GUARDIAN FLIGHT LLC",
+      "state": "TX",
+      "type": "Beechcraft King Air",
+      "faaModel": "B200",
+      "icao24": "a19d7b"
+    },
+    {
+      "tailNumber": "N858GF",
+      "serial": "BB-1858",
+      "yearMfr": null,
+      "registrant": "CAL-ORE LIFE FLIGHT LLC",
+      "state": "OR",
+      "type": "Beechcraft King Air",
+      "faaModel": "B200",
+      "icao24": "abc5ac"
     },
     {
       "tailNumber": "N429LF",
@@ -63,7 +89,8 @@
       "registrant": "LIFE FLIGHT NETWORK LLC",
       "state": "OR",
       "type": "Bell 429",
-      "faaModel": "429"
+      "faaModel": "429",
+      "icao24": "a51e0e"
     },
     {
       "tailNumber": "N430LF",
@@ -72,7 +99,8 @@
       "registrant": "LIFE FLIGHT NETWORK LLC",
       "state": "OR",
       "type": "Bell 429",
-      "faaModel": "429"
+      "faaModel": "429",
+      "icao24": "a5241e"
     },
     {
       "tailNumber": "N431LF",
@@ -81,7 +109,28 @@
       "registrant": "LIFE FLIGHT NETWORK LLC",
       "state": "OR",
       "type": "Bell 429",
-      "faaModel": "429"
+      "faaModel": "429",
+      "icao24": "a527d5"
+    },
+    {
+      "tailNumber": "N126TS",
+      "serial": "1111",
+      "yearMfr": "2009",
+      "registrant": "LIFE FLIGHT NETWORK LLC",
+      "state": "OR",
+      "type": "Pilatus PC-12",
+      "faaModel": "PC-12/47E",
+      "icao24": "a06bb6"
+    },
+    {
+      "tailNumber": "N164S",
+      "serial": "1164",
+      "yearMfr": "2009",
+      "registrant": "LIFE FLIGHT NETWORK LLC",
+      "state": "OR",
+      "type": "Pilatus PC-12",
+      "faaModel": "PC-12/47E",
+      "icao24": "a1021a"
     }
   ]
 }
