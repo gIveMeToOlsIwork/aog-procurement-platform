@@ -39,7 +39,7 @@ const STEPS = [
 
 export default async function AogDetail({ params }: { params: Promise<{ id: string }> }) {
   // Real access control — middleware only checks cookie presence (see lib/auth.ts).
-  await requireUser();
+  const viewer = await requireUser();
   const { id } = await params;
 
   const event = await prisma.aogEvent.findUnique({
@@ -282,13 +282,22 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
             {po.approvedById ? " · approved" : ""}
           </div>
 
-          {po.status === "PENDING_APPROVAL" && (
-            <form action={approvePo} style={{ marginTop: 12 }}>
-              <input type="hidden" name="poId" value={po.id} />
-              <input type="hidden" name="eventId" value={event.id} />
-              <button type="submit">Approve PO (approver)</button>
-            </form>
-          )}
+          {po.status === "PENDING_APPROVAL" &&
+            (["APPROVER", "ADMIN"].includes(viewer.role) ? (
+              <form action={approvePo} style={{ marginTop: 12 }}>
+                <input type="hidden" name="poId" value={po.id} />
+                <input type="hidden" name="eventId" value={event.id} />
+                <button type="submit">Approve PO</button>
+              </form>
+            ) : (
+              // Don't dangle a button that always errors: approvePo enforces
+              // requireRole, so for a non-approver we show the reason instead.
+              <p className="small muted" style={{ marginTop: 12 }}>
+                Awaiting an approver — separation of duties means procurement can&apos;t
+                approve its own PO. Sign in as an APPROVER (e.g. approver@hems.example)
+                to authorize.
+              </p>
+            ))}
         </div>
       )}
 
