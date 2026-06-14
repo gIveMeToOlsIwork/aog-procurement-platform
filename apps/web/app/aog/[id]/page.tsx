@@ -22,7 +22,7 @@ import {
   QUOTE_SOURCE_LABELS,
 } from "@/lib/domain";
 import { ORIGIN_HUB } from "@/lib/geo";
-import { parseCustody, type CustodyEntry } from "@/lib/aog";
+import { groundedFor, parseCustody, slaVerdict, type CustodyEntry } from "@/lib/aog";
 
 export const dynamic = "force-dynamic";
 
@@ -111,6 +111,8 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
   }
 
   const custody: CustodyEntry[] = parseCustody(dispatch?.custodyLog);
+  // SLA verdict for the in-flight/delivered leg (null when no promise was made).
+  const sla = dispatch ? slaVerdict(dispatch.promisedBy, dispatch.deliveredAt, dispatch.etaAt) : null;
 
   return (
     <>
@@ -162,6 +164,15 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
           </div>
           <div className="stat-sub">
             {event.declaredAt.toLocaleDateString()} · by {event.declaredBy.name}
+          </div>
+        </div>
+        <div className={`stat ${event.status === "RESOLVED" ? "ok" : "aog"}`}>
+          <div className="stat-label">{event.status === "RESOLVED" ? "Was grounded" : "Grounded for"}</div>
+          <div className="stat-value" style={{ fontSize: 20 }}>
+            {groundedFor(event.declaredAt, event.resolvedAt)}
+          </div>
+          <div className="stat-sub">
+            {event.status === "RESOLVED" ? "until resolved" : "and counting"}
           </div>
         </div>
       </div>
@@ -347,6 +358,12 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
             Ref {dispatch.providerRef}
             {dispatch.etaAt ? ` · ETA ${dispatch.etaAt.toLocaleString()}` : ""}
           </div>
+          {sla && (
+            <div className="small" style={{ marginTop: 6 }}>
+              SLA <span className={`badge ${sla.tone}`}>{sla.label}</span>{" "}
+              <span className="muted">{sla.detail}</span>
+            </div>
+          )}
 
           <div style={{ marginTop: 10 }}>
             <div className="small muted">Chain of custody</div>

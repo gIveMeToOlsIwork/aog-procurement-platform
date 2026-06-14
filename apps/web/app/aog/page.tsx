@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { isUrgent, statusClass } from "@/lib/aog";
+import { groundedFor, isUrgent, statusClass } from "@/lib/aog";
 import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +49,7 @@ export default async function AogEvents() {
                   {e.base.name}
                   {e.base.isRural ? " (rural)" : ""}
                   {req ? ` · needs ${req.quantity}× ${req.part.partNumber}` : ""}
+                  {` · grounded ${groundedFor(e.declaredAt, e.resolvedAt)}`}
                   {e.melReference ? ` · MEL ${e.melReference}` : ""}
                 </div>
               </Link>

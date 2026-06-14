@@ -13,6 +13,70 @@ export function statusClass(status: string): string {
 /** Aircraft down with no part secured yet — the badge earns its heartbeat. */
 export const isUrgent = (status: string): boolean => status === "OPEN" || status === "SOURCING";
 
+/** Compact duration like "2d 4h" / "3h 12m" / "47m" / "<1m" from a millisecond span. */
+function humanizeMs(ms: number): string {
+  const mins = Math.floor(Math.max(0, ms) / 60_000);
+  if (mins < 1) return "<1m";
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+/**
+ * Humanized time an aircraft has been (or was) on the ground — the headline
+ * HEMS metric. Spans declaredAt → resolvedAt, or declaredAt → now while the
+ * event is still open. Pages are force-dynamic (re-rendered per request), so a
+ * server-rendered string is accurate enough without a live client clock.
+ */
+export function groundedFor(
+  declaredAt: Date,
+  resolvedAt: Date | null = null,
+  now: Date = new Date(),
+): string {
+  return humanizeMs((resolvedAt ?? now).getTime() - declaredAt.getTime());
+}
+
+export interface SlaVerdict {
+  label: string;
+  tone: "ok" | "warn" | "aog";
+  detail: string;
+}
+
+/**
+ * Judge a dispatch leg against its SLA commitment (`promisedBy`), purely from
+ * already-loaded fields. Returns null when no commitment was made. Delivered
+ * legs compare `deliveredAt` to the promise (on time / late); in-flight legs
+ * flag a projected breach when the live ETA already exceeds the promise. This
+ * closes the loop between the fleet-wide on-time KPI and the single leg a
+ * dispatcher is watching.
+ */
+export function slaVerdict(
+  promisedBy: Date | null,
+  deliveredAt: Date | null,
+  etaAt: Date | null,
+  now: Date = new Date(),
+): SlaVerdict | null {
+  if (!promisedBy) return null;
+  if (deliveredAt) {
+    const delta = deliveredAt.getTime() - promisedBy.getTime();
+    return delta <= 0
+      ? { label: "on time", tone: "ok", detail: `${humanizeMs(-delta)} early` }
+      : { label: "late", tone: "aog", detail: `${humanizeMs(delta)} late` };
+  }
+  const ref = etaAt ?? now;
+  if (ref.getTime() > promisedBy.getTime()) {
+    return {
+      label: "projected late",
+      tone: "warn",
+      detail: `ETA ${humanizeMs(ref.getTime() - promisedBy.getTime())} past promise`,
+    };
+  }
+  return { label: "on track", tone: "ok", detail: `due ${promisedBy.toLocaleString()}` };
+}
+
 /**
  * One chain-of-custody entry as persisted in `DispatchJob.custodyLog` — the
  * shape `advanceDispatch` (in @aog/core) appends on each hand-off.

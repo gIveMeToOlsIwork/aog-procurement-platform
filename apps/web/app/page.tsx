@@ -14,7 +14,7 @@ import { planReorders, recommendTransfers, summariseSpend, summariseSla, costPer
 import { prisma } from "@/lib/db";
 import { loadNetwork } from "@/lib/network";
 import { ERP_DOC_KINDS, getErpStatus } from "@/lib/erp";
-import { isUrgent, statusClass } from "@/lib/aog";
+import { groundedFor, isUrgent, statusClass } from "@/lib/aog";
 import { requireUser } from "@/lib/auth";
 import { getBaseWeather, type BaseWeather } from "@/lib/weather";
 import { getFleetMapPayload } from "@/lib/fleet-map";
@@ -198,6 +198,51 @@ export default async function Overview() {
         </Link>
       </div>
 
+      {/* Predictive worklist: the cheapest dispatch is the one you never make.
+          Reuses the planReorders output already computed above — no new query. */}
+      {alerts.length > 0 && (
+        <div className="card" style={{ marginTop: 8 }}>
+          <div className="row between">
+            <strong>Next likely stockouts</strong>
+            <Link href="/planning" className="small">
+              Full worklist →
+            </Link>
+          </div>
+          <div className="small muted" style={{ marginTop: 2, marginBottom: 10 }}>
+            Positions below reorder point — replenish before the next AOG.
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Part</th>
+                <th>Base</th>
+                <th style={{ textAlign: "right" }}>On hand</th>
+                <th style={{ textAlign: "right" }}>Reorder pt</th>
+                <th style={{ textAlign: "right" }}>Suggest</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...alerts]
+                .sort((a, b) => a.position - a.reorderPoint - (b.position - b.reorderPoint))
+                .slice(0, 3)
+                .map((s) => (
+                  <tr key={`${s.partNumber}@${s.baseId}`}>
+                    <td>
+                      <strong>{s.partNumber}</strong>
+                    </td>
+                    <td className="small">{s.baseId}</td>
+                    <td style={{ textAlign: "right" }}>{s.position}</td>
+                    <td style={{ textAlign: "right" }}>{s.reorderPoint}</td>
+                    <td style={{ textAlign: "right" }}>
+                      {s.suggestedOrderQty > 0 ? `${s.suggestedOrderQty}×` : "—"}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       <div className="row between">
         <h2 style={{ margin: 0 }}>Active AOG events</h2>
         <Link href="/aog" className="small">
@@ -227,6 +272,7 @@ export default async function Overview() {
                   {e.base.name}
                   {e.base.isRural ? " (rural)" : ""}
                   {req ? ` · needs ${req.quantity}× ${req.part.partNumber}` : ""}
+                  {` · grounded ${groundedFor(e.declaredAt, e.resolvedAt)}`}
                   {e.melReference ? ` · MEL ${e.melReference}` : ""}
                 </div>
               </Link>
