@@ -35,7 +35,16 @@ export default async function LoginPage({
       <form method="post" action="/api/auth/login">
         <input type="hidden" name="next" value={next} />
         <label htmlFor="email">Email</label>
-        <input id="email" name="email" type="email" autoComplete="email" required autoFocus />
+        <input
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          autoFocus
+          aria-invalid={params.error ? true : undefined}
+          aria-describedby={params.error ? "login-error" : undefined}
+        />
         <label htmlFor="password">Password</label>
         <input
           id="password"
@@ -43,9 +52,11 @@ export default async function LoginPage({
           type="password"
           autoComplete="current-password"
           required
+          aria-invalid={params.error ? true : undefined}
+          aria-describedby={params.error ? "login-error" : undefined}
         />
         {params.error ? (
-          <p className="small" style={{ color: "var(--aog)" }}>
+          <p id="login-error" role="alert" className="small" style={{ color: "var(--aog)" }}>
             That email and password combination didn&apos;t work.
           </p>
         ) : null}

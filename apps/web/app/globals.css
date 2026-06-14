@@ -105,6 +105,23 @@ nav.nav a {
 nav.nav a:hover { color: var(--text); text-decoration: none; background: rgba(255,255,255,0.12); }
 nav.nav a.active { color: var(--text); background: rgba(255,255,255,0.18); }
 
+/* Keyboard skip-link: off-screen until focused, then a visible chip top-left. */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+}
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
+  padding: 8px 14px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border-bright);
+  border-radius: 8px;
+  color: var(--text);
+}
+
 main { max-width: 1100px; margin: 0 auto; padding: 28px 24px; }
 
 /* Text that sits DIRECTLY on the photo (headings, intro prose, section links)
