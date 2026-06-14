@@ -289,15 +289,39 @@ const docLabel = (doc: ErpDoc): string => {
  * are true and both are shown).
  */
 export async function getErpStatus(): Promise<ErpStatus> {
-  const [docs, state, failedRows, lastSynced] = await Promise.all([
+  const [docs, records] = await Promise.all([
     loadErpDocs(),
-    loadErpSyncState(),
-    prisma.erpSyncRecord.findMany({ where: { status: "FAILED" } }),
-    prisma.erpSyncRecord.aggregate({
-      where: { status: "SYNCED" },
-      _max: { lastSyncedAt: true },
+    // One scan serves all three needs below (state map, failure list, last sync)
+    // — collapses what were three separate ErpSyncRecord queries on this hot,
+    // force-dynamic route. loadErpSyncState() keeps its own query for the sync /
+    // reconcile callers; here we derive the same state inline to avoid re-reading.
+    prisma.erpSyncRecord.findMany({
+      select: {
+        entityKind: true,
+        entityId: true,
+        externalId: true,
+        docHash: true,
+        status: true,
+        error: true,
+        lastSyncedAt: true,
+      },
     }),
   ]);
+
+  // State map — mirrors loadErpSyncState(): only SYNCED rows contribute a hash.
+  const state = new Map<string, ErpSyncState>();
+  for (const rec of records) {
+    state.set(syncKey({ kind: kindFromDb(rec.entityKind), localId: rec.entityId }), {
+      externalId: rec.externalId ?? undefined,
+      docHash: rec.status === "SYNCED" ? rec.docHash : "",
+    });
+  }
+  const failedRows = records.filter((r) => r.status === "FAILED");
+  const lastSyncedAt = records.reduce<Date | null>(
+    (max, r) =>
+      r.status === "SYNCED" && r.lastSyncedAt && (!max || r.lastSyncedAt > max) ? r.lastSyncedAt : max,
+    null,
+  );
 
   const counts = Object.fromEntries(
     ERP_DOC_KINDS.map((k) => [k, { synced: 0, pending: 0, failed: 0 }]),
@@ -332,7 +356,7 @@ export async function getErpStatus(): Promise<ErpStatus> {
     configured: erpConnectorFromEnv(process.env) !== null,
     counts,
     failures,
-    lastSyncedAt: lastSynced._max.lastSyncedAt,
+    lastSyncedAt,
     total: docs.length,
   };
 }

@@ -29,7 +29,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 export default async function Overview() {
   // Real access control — middleware only checks cookie presence (see lib/auth.ts).
   await requireUser();
-  const [events, network, erp, bases, recentPos, fleetMap] = await Promise.all([
+  const [events, network, erp, bases, recentPos, fleetMap, weatherByBase] = await Promise.all([
     prisma.aogEvent.findMany({
       orderBy: { declaredAt: "desc" },
       include: {
@@ -56,6 +56,24 @@ export default async function Overview() {
       },
     }),
     getFleetMapPayload(),
+    // Weather overlaps the heavy reads above instead of running after them: a
+    // coords-only base query feeds per-base NWS lookups (each ~3 chained fetches
+    // on a cold cache), so the dominant cold-cache tail latency runs concurrently
+    // with the DB + OpenSky work. Fail-soft per base preserved; this is a
+    // separate lightweight query from the rich `bases` read the cards use.
+    prisma.base
+      .findMany({ select: { id: true, lat: true, lng: true } })
+      .then((coordsBases) =>
+        Promise.all(
+          coordsBases.map(
+            async (b): Promise<[string, BaseWeather | null]> => [
+              b.id,
+              b.lat != null && b.lng != null ? await getBaseWeather(b.lat, b.lng) : null,
+            ],
+          ),
+        ),
+      )
+      .then((entries) => new Map<string, BaseWeather | null>(entries)),
   ]);
 
   // Active AOG posture straight from the operational tables.
@@ -100,16 +118,8 @@ export default async function Overview() {
   const erpPending = ERP_DOC_KINDS.reduce((sum, k) => sum + erp.counts[k].pending, 0);
   const erpSynced = ERP_DOC_KINDS.reduce((sum, k) => sum + erp.counts[k].synced, 0);
 
-  // Live weather per base (NWS, cached 5 min; null when a base lacks coords or
-  // NWS is down — the card degrades to "wx unavailable" rather than blocking).
-  const weatherByBase = new Map<string, BaseWeather | null>(
-    await Promise.all(
-      bases.map(async (b): Promise<[string, BaseWeather | null]> => [
-        b.id,
-        b.lat != null && b.lng != null ? await getBaseWeather(b.lat, b.lng) : null,
-      ]),
-    ),
-  );
+  // Live weather per base resolved above (overlapped with the heavy reads);
+  // null when a base lacks coords or NWS is down — cards show "wx unavailable".
   const CATEGORY_TONE: Record<string, string> = {
     VFR: "ok",
     MVFR: "warn",
