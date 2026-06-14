@@ -9,7 +9,8 @@
  * and a login wall that forces a trip to prisma/seed.mjs is just friction.
  */
 
-import { sanitizeNextPath } from "@/lib/auth";
+import { cookies } from "next/headers";
+import { sanitizeNextPath, CSRF_COOKIE } from "@/lib/auth";
 
 const DEMO_LOGINS = [
   { email: "proc@hems.example", role: "PROCUREMENT" },
@@ -26,6 +27,8 @@ export default async function LoginPage({
   // The same sanitizer the login route applies — the hidden field must never
   // be the place a hostile ?next= survives until the POST.
   const next = sanitizeNextPath(params.next);
+  // CSRF double-submit token, minted by middleware; echoed in the hidden field.
+  const csrf = (await cookies()).get(CSRF_COOKIE)?.value ?? "";
 
   return (
     <section className="card" style={{ maxWidth: 420, margin: "48px auto" }}>
@@ -34,6 +37,7 @@ export default async function LoginPage({
 
       <form method="post" action="/api/auth/login">
         <input type="hidden" name="next" value={next} />
+        <input type="hidden" name="csrf" value={csrf} />
         <label htmlFor="email">Email</label>
         <input
           id="email"

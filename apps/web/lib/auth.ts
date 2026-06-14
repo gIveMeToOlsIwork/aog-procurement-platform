@@ -26,10 +26,18 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
 /** Cookie carrying the opaque session id. */
 export const SESSION_COOKIE = "aog_session";
+
+/**
+ * Cookie carrying the CSRF double-submit token. Minted by middleware (edge-safe
+ * random), embedded as a hidden field on the login/logout forms, and compared
+ * to that field by the auth route handlers. httpOnly: only the server reads it.
+ */
+export const CSRF_COOKIE = "aog_csrf";
 
 /** Sessions live 7 days; rolling renewal is a future nicety, not a need. */
 const SESSION_TTL_MS = 7 * 24 * 3_600_000;
@@ -169,4 +177,26 @@ export async function requireRole(...roles: string[]) {
     );
   }
   return user;
+}
+
+// --- ERP route bearer-token gate ---------------------------------------------
+
+/**
+ * Optional bearer-token wall for the deliberately cookie-free /api/erp/* routes
+ * — they WRITE into the financial mirror, yet are exempt from the session wall
+ * so the headless pilot harness can drive them. Unset ERP_PILOT_TOKEN keeps
+ * them byte-for-byte open (the pilot sends no auth header, so it stays green);
+ * when the env var IS set, every ERP route requires `Authorization: Bearer
+ * <token>`. Returns a 401 response to short-circuit the handler, or null to
+ * proceed. Constant-time compare so the token can't be guessed by timing.
+ */
+export function erpTokenGate(request: Request): NextResponse | null {
+  const want = process.env.ERP_PILOT_TOKEN;
+  if (!want) return null; // gate disabled — open, exactly as the pilot expects
+  const got = request.headers.get("authorization") ?? "";
+  const expected = `Bearer ${want}`;
+  const a = Buffer.from(got);
+  const b = Buffer.from(expected);
+  const ok = a.length === b.length && timingSafeEqual(a, b);
+  return ok ? null : NextResponse.json({ error: "unauthorized" }, { status: 401 });
 }

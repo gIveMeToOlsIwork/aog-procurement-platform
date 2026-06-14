@@ -13,11 +13,14 @@
 
 import { NextResponse } from "next/server";
 import { ERP_DOC_KINDS, getErpStatus, runErpSync } from "@/lib/erp";
+import { erpTokenGate } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 /** Current mirror posture (also the pilot's readiness probe). */
-export async function GET() {
+export async function GET(request: Request) {
+  const denied = erpTokenGate(request);
+  if (denied) return denied;
   const status = await getErpStatus();
   return NextResponse.json({
     configured: status.configured,
@@ -29,7 +32,9 @@ export async function GET() {
 }
 
 /** Run one outbound sync pass and summarise the results per status. */
-export async function POST() {
+export async function POST(request: Request) {
+  const denied = erpTokenGate(request);
+  if (denied) return denied;
   const { configured, results } = await runErpSync();
   if (!configured || !results) {
     return NextResponse.json(

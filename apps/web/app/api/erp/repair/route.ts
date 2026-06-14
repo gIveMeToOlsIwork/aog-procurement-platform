@@ -14,11 +14,14 @@
 
 import { NextResponse } from "next/server";
 import { repairErpMirror } from "@/lib/erp";
+import { erpTokenGate } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 /** Invalidate drifted/missing mirror records, then run one outbound sync pass. */
-export async function POST() {
+export async function POST(request: Request) {
+  const denied = erpTokenGate(request);
+  if (denied) return denied;
   const { configured, repaired, results } = await repairErpMirror();
   if (!configured) {
     return NextResponse.json(

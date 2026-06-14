@@ -14,11 +14,14 @@
 
 import { NextResponse } from "next/server";
 import { runErpReconciliation } from "@/lib/erp";
+import { erpTokenGate } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 /** Read back the mirror and report drift per document. */
-export async function GET() {
+export async function GET(request: Request) {
+  const denied = erpTokenGate(request);
+  if (denied) return denied;
   const report = await runErpReconciliation();
   if (!report.configured) {
     return NextResponse.json(

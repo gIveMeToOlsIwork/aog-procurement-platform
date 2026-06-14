@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { NavLinks } from "./nav-links";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, CSRF_COOKIE } from "@/lib/auth";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -22,6 +23,8 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
+  // CSRF token for the logout form (minted by middleware on this same render).
+  const csrf = user ? (await cookies()).get(CSRF_COOKIE)?.value ?? "" : "";
 
   return (
     <html lang="en">
@@ -40,6 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <span className="small">{user.name}</span>
               <span className="badge">{user.role}</span>
               <form method="post" action="/api/auth/logout" style={{ margin: 0 }}>
+                <input type="hidden" name="csrf" value={csrf} />
                 <button className="secondary" style={{ padding: "3px 10px", fontSize: 12 }}>
                   Log out
                 </button>

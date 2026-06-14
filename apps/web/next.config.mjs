@@ -29,6 +29,30 @@ const nextConfig = {
       allowedOrigins: ["localhost:3000", "*.trycloudflare.com"],
     },
   },
+  // Baseline security response headers on every route. Deliberately conservative:
+  // a full resource CSP (img/script/style-src) is apt to break the Leaflet map
+  // tiles and the photo-background design language and needs a real browser to
+  // tune, so we ship only `frame-ancestors 'none'` here (clickjacking defense,
+  // which does NOT constrain our own resource loading) alongside X-Frame-Options.
+  // HSTS is production-only — local dev is plain http.
+  async headers() {
+    const prod = process.env.NODE_ENV === "production";
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "geolocation=(), camera=(), microphone=()" },
+          ...(prod
+            ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]
+            : []),
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;
