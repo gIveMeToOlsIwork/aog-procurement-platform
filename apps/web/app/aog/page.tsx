@@ -2,10 +2,15 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { groundedFor, isUrgent, statusClass } from "@/lib/aog";
 import { requireUser } from "@/lib/auth";
+import { AOG_STATUSES, PRIORITIES, type AogStatus, type Priority } from "@/lib/domain";
 
 export const dynamic = "force-dynamic";
 
-export default async function AogEvents() {
+export default async function AogEvents({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; status?: string; priority?: string }>;
+}) {
   // Real access control — middleware only checks cookie presence (see lib/auth.ts).
   await requireUser();
   const events = await prisma.aogEvent.findMany({
@@ -17,8 +22,37 @@ export default async function AogEvents() {
     },
   });
 
-  const open = events.filter((e) => e.status !== "RESOLVED" && e.status !== "CANCELLED");
-  const closed = events.filter((e) => e.status === "RESOLVED" || e.status === "CANCELLED");
+  // URL-driven search/filter — stays a server component (bookmarkable, no client
+  // JS), filtering the already-loaded events in memory. status/priority are
+  // coerced against the allowed sets, so a hostile ?status= is simply ignored.
+  const params = await searchParams;
+  const q = (params.q ?? "").trim().toLowerCase();
+  const statusFilter =
+    params.status && AOG_STATUSES.includes(params.status as AogStatus) ? params.status : "";
+  const priorityFilter =
+    params.priority && PRIORITIES.includes(params.priority as Priority) ? params.priority : "";
+  const filtersActive = Boolean(q || statusFilter || priorityFilter);
+
+  const filtered = events.filter((e) => {
+    if (statusFilter && e.status !== statusFilter) return false;
+    if (priorityFilter && e.priority !== priorityFilter) return false;
+    if (q) {
+      const hay = [
+        e.aircraft.tailNumber,
+        e.aircraft.type,
+        e.base.name,
+        e.base.code,
+        ...e.requisitions.map((r) => r.part.partNumber),
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const open = filtered.filter((e) => e.status !== "RESOLVED" && e.status !== "CANCELLED");
+  const closed = filtered.filter((e) => e.status === "RESOLVED" || e.status === "CANCELLED");
 
   return (
     <>
@@ -29,8 +63,58 @@ export default async function AogEvents() {
         </Link>
       </div>
 
+      <form
+        method="get"
+        action="/aog"
+        className="card"
+        style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginTop: 14 }}
+      >
+        <div style={{ flex: "1 1 220px" }}>
+          <label htmlFor="q" className="stat-label">Search</label>
+          <input id="q" name="q" type="search" placeholder="tail, base, or part…" defaultValue={params.q ?? ""} />
+        </div>
+        <div>
+          <label htmlFor="status" className="stat-label">Status</label>
+          <select id="status" name="status" defaultValue={statusFilter}>
+            <option value="">All</option>
+            {AOG_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="priority" className="stat-label">Priority</label>
+          <select id="priority" name="priority" defaultValue={priorityFilter}>
+            <option value="">All</option>
+            {PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button type="submit">Filter</button>
+        {filtersActive && (
+          <Link href="/aog" className="small">
+            Clear
+          </Link>
+        )}
+      </form>
+
+      {filtersActive && (
+        <p className="small muted" style={{ marginTop: 8 }}>
+          {filtered.length} of {events.length} events match.
+        </p>
+      )}
+
       {open.length === 0 ? (
-        <div className="card muted">No active AOG events. Declare one to start the flow.</div>
+        <div className="card muted">
+          {filtersActive
+            ? "No active AOG events match your filters."
+            : "No active AOG events. Declare one to start the flow."}
+        </div>
       ) : (
         <div className="grid wide">
           {open.map((e) => {
