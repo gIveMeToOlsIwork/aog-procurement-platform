@@ -23,6 +23,7 @@ import {
 } from "@/lib/domain";
 import { ORIGIN_HUB } from "@/lib/geo";
 import { groundedFor, parseCustody, slaVerdict, type CustodyEntry } from "@/lib/aog";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -256,9 +257,9 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
                         <form action={selectQuote}>
                           <input type="hidden" name="quoteId" value={q.id} />
                           <input type="hidden" name="eventId" value={event.id} />
-                          <button className="secondary" type="submit">
+                          <SubmitButton className="secondary" pendingLabel="Selecting…">
                             Select
-                          </button>
+                          </SubmitButton>
                         </form>
                       ) : null}
                     </td>
@@ -287,7 +288,7 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
               <form action={approvePo} style={{ marginTop: 12 }}>
                 <input type="hidden" name="poId" value={po.id} />
                 <input type="hidden" name="eventId" value={event.id} />
-                <button type="submit">Approve PO</button>
+                <SubmitButton pendingLabel="Approving…">Approve PO</SubmitButton>
               </form>
             ) : (
               // Don't dangle a button that always errors: approvePo enforces
@@ -338,9 +339,12 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
                             <input type="hidden" name="poId" value={po!.id} />
                             <input type="hidden" name="eventId" value={event.id} />
                             <input type="hidden" name="providerKind" value={q.kind} />
-                            <button className={isBest ? "" : "secondary"} type="submit">
+                            <SubmitButton
+                              className={isBest ? "" : "secondary"}
+                              pendingLabel="Dispatching…"
+                            >
                               Dispatch
-                            </button>
+                            </SubmitButton>
                           </form>
                         ) : (
                           <span className="small muted">{q.reason}</span>
@@ -391,9 +395,9 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
             <form action={advanceShipment}>
               <input type="hidden" name="dispatchId" value={dispatch.id} />
               <input type="hidden" name="eventId" value={event.id} />
-              <button className="secondary" type="submit">
+              <SubmitButton className="secondary" pendingLabel="Advancing…">
                 Advance shipment
-              </button>
+              </SubmitButton>
             </form>
           )}
         </div>
@@ -434,7 +438,7 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
             <label htmlFor="certRef">Certificate reference</label>
             <input id="certRef" name="certRef" placeholder="e.g. 8130-3 #AB12345" required />
             <div style={{ marginTop: 12 }}>
-              <button type="submit">Receive &amp; certify</button>
+              <SubmitButton pendingLabel="Receiving…">Receive &amp; certify</SubmitButton>
             </div>
           </form>
         </div>
@@ -458,7 +462,7 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
           <p className="small muted">Part is on-site and certified. Close out the AOG event.</p>
           <form action={resolveEvent}>
             <input type="hidden" name="eventId" value={event.id} />
-            <button type="submit">Confirm install &amp; resolve</button>
+            <SubmitButton pendingLabel="Resolving…">Confirm install &amp; resolve</SubmitButton>
           </form>
         </div>
       )}

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { declareAog } from "@/app/actions";
 import { PRIORITIES } from "@/lib/domain";
 import { requireUser } from "@/lib/auth";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -65,7 +66,7 @@ export default async function NewAogPage() {
           <input id="melReference" name="melReference" placeholder="e.g. MEL 29-10-1" />
 
           <div style={{ marginTop: 16 }}>
-            <button type="submit">Declare AOG</button>
+            <SubmitButton pendingLabel="Declaring…">Declare AOG</SubmitButton>
           </div>
         </form>
       </div>
