@@ -17,10 +17,21 @@
 
 import { prisma } from "@/lib/db";
 import { getFleetStates, type LiveState } from "@/lib/opensky";
+import { getBaseWeather, type FlightCategory } from "@/lib/weather";
 import { PROVIDER_LABELS } from "@/lib/domain";
 import { ORIGIN_HUB } from "@/lib/geo";
 
-export type MapBase = { code: string; name: string; lat: number; lon: number };
+export type MapBase = {
+  code: string;
+  name: string;
+  lat: number;
+  lon: number;
+  // Live flight category + a one-line conditions summary from NWS; null when a
+  // base lacks coords or NWS is unavailable. HEMS launch decisions are weather-
+  // gated, so the category rides onto the map where dispatchers read geography.
+  wxCategory: FlightCategory | null;
+  wxSummary: string | null;
+};
 export type MapAircraft = {
   tail: string;
   category: "HELI" | "FIXED_WING";
@@ -135,16 +146,38 @@ export async function getFleetMapPayload(): Promise<FleetMapPayload> {
     }),
   ]);
 
-  const { states, live: openskyLive } = await getLiveOverlay(
-    aircraftRows.map((a) => a.tailNumber),
-  );
+  // OpenSky overlay and per-base weather fetched concurrently. Weather is keyed
+  // by base code; getBaseWeather caches 5 min via the Next fetch cache, so
+  // polling /api/map never multiplies NWS calls. Fail-soft to null per base.
+  const [{ states, live: openskyLive }, weatherByBase] = await Promise.all([
+    getLiveOverlay(aircraftRows.map((a) => a.tailNumber)),
+    Promise.all(
+      baseRows.map(
+        async (b) =>
+          [
+            b.code,
+            b.lat != null && b.lng != null ? await getBaseWeather(b.lat, b.lng) : null,
+          ] as const,
+      ),
+    ).then((entries) => new Map(entries)),
+  ]);
 
   // Base.lat/lng are nullable — coordless bases are skipped, never plotted at
   // (0,0). All three seeded bases carry coords, so this is schema hygiene.
   const bases: MapBase[] = [];
   for (const b of baseRows) {
     if (b.lat == null || b.lng == null) continue;
-    bases.push({ code: b.code, name: b.name, lat: b.lat, lon: b.lng });
+    const wx = weatherByBase.get(b.code) ?? null;
+    bases.push({
+      code: b.code,
+      name: b.name,
+      lat: b.lat,
+      lon: b.lng,
+      wxCategory: wx?.category ?? null,
+      wxSummary: wx
+        ? `${wx.conditions} · ceiling ${wx.ceilingFt ?? "unlimited"} ft · vis ${wx.visibilitySM ?? "—"} SM`
+        : null,
+    });
   }
 
   const aircraft: MapAircraft[] = [];

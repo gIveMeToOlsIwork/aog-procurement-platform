@@ -25,7 +25,7 @@ const FW_GLYPH = "▲"; // points north at 0°, rotated to headingDeg when live
 const LEGEND: LegendItem[] = [
   { glyph: <span>{HELI_GLYPH}</span>, label: "HEMS rotor" },
   { glyph: <span>{FW_GLYPH}</span>, label: "fixed-wing EMS" },
-  { glyph: <span className="chip-ring" />, label: "base" },
+  { glyph: <span className="chip-ring" />, label: "base · ring = flight category" },
   { glyph: <span className="chip-live" />, label: "live transponder" },
   { glyph: <span style={{ color: "var(--aog)" }}>{HELI_GLYPH}</span>, label: "AOG grounded" },
 ];
@@ -66,13 +66,20 @@ function plotPositions(aircraft: MapAircraft[]): Map<string, [number, number]> {
 }
 
 function baseMarker(b: MapBase): CanvasMarker {
+  // Tint the base ring by flight category (green VFR → red LIFR); details in
+  // the tooltip. Falls back to the neutral ring + "wx unavailable" when gated.
+  const wxClass = b.wxCategory ? ` wx-${b.wxCategory.toLowerCase()}` : "";
+  const title = [
+    `${b.name} (${b.code})`,
+    b.wxCategory ? `${b.wxCategory} · ${b.wxSummary}` : "wx unavailable",
+  ].join(" · ");
   return {
     id: `base:${b.code}`,
     lat: b.lat,
     lon: b.lon,
-    html: '<span class="mk-base"></span>',
+    html: `<span class="mk-base${wxClass}"></span>`,
     size: 15,
-    title: `${b.name} (${b.code})`,
+    title,
     zIndexOffset: 0,
   };
 }

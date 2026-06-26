@@ -177,6 +177,12 @@
   box-shadow: 0 0 8px rgba(224, 248, 255, 0.45);
 }
 
+/* Base weather: ring tint by flight category (VFR good → LIFR worst). */
+.mk-base.wx-vfr  { border-color: var(--ok);   box-shadow: 0 0 8px var(--ok); }
+.mk-base.wx-mvfr { border-color: var(--warn); box-shadow: 0 0 8px var(--warn); }
+.mk-base.wx-ifr  { border-color: var(--aog);  box-shadow: 0 0 9px var(--aog); }
+.mk-base.wx-lifr { border-color: var(--aog);  box-shadow: 0 0 12px var(--aog); }
+
 /* Aircraft glyphs: ✚ rotor, ▲ fixed-wing (rotated inline to live heading). */
 .mk-air {
   display: flex;
