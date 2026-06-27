@@ -269,7 +269,7 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
               label="Hazmat"
               value={
                 req.part.hazmat
-                  ? [req.part.hazmatClass, req.part.unNumber].filter(Boolean).join(" · ") || "Yes"
+                  ? `⚠ ${[req.part.hazmatClass, req.part.unNumber].filter(Boolean).join(" · ") || "Yes"}`
                   : "No"
               }
               tone={req.part.hazmat ? "var(--aog)" : undefined}
@@ -351,6 +351,7 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
               {sortedQuotes.map((q) => {
                 const chosen = po?.supplierId === q.supplierId;
                 const recommended = q.id === recommendedId;
+                const vendorUrl = req ? vendorSearchUrl(q.source, req.part.partNumber) : null;
                 return (
                   <tr key={q.id}>
                     <td>
@@ -364,14 +365,10 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
                     </td>
                     <td className="small muted">
                       {QUOTE_SOURCE_LABELS[q.source] ?? q.source}
-                      {req && vendorSearchUrl(q.source, req.part.partNumber) && (
+                      {vendorUrl && (
                         <>
                           {" · "}
-                          <a
-                            href={vendorSearchUrl(q.source, req.part.partNumber)!}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
+                          <a href={vendorUrl} target="_blank" rel="noopener noreferrer">
                             view ↗
                           </a>
                         </>
