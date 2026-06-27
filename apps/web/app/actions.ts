@@ -225,7 +225,13 @@ export async function dispatchVia(formData: FormData) {
     origin: ORIGIN_HUB,
     destination: { lat: base.lat ?? ORIGIN_HUB.lat, lng: base.lng ?? ORIGIN_HUB.lng },
     neededBy: new Date(Date.now() + 24 * 3_600_000),
-    part: { partNumber: po.requisition.part.partNumber, quantity: po.requisition.quantity, condition: "NEW" },
+    part: {
+      partNumber: po.requisition.part.partNumber,
+      quantity: po.requisition.quantity,
+      condition: "NEW",
+      weightKg: po.requisition.part.weightKg ?? undefined,
+      hazmat: po.requisition.part.hazmat,
+    },
   };
 
   const quote = await provider.quote(request);

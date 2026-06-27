@@ -56,11 +56,28 @@ export function autonomyQuote(
   request: DispatchRequest,
   now: Date = new Date(),
 ): DispatchQuote {
+  // Dangerous goods bar the unattended autonomous modes outright: a drone can't
+  // carry DG, and an autonomous EV has no human custodian to manage a DG
+  // incident (see this file's header on telemetry-only custody). DG routes to a
+  // human-attended ground mode or a cargo charter instead.
+  if (request.part.hazmat) {
+    return {
+      providerId: p.id,
+      kind: p.kind,
+      feasible: false,
+      reason: "Dangerous goods — no autonomous handling (needs human-attended transport)",
+    };
+  }
   const km = haversineKm(request.origin, request.destination);
   if (km > p.rangeKm) {
     return { providerId: p.id, kind: p.kind, feasible: false, reason: `Beyond ${p.rangeKm} km range` };
   }
-  if ((request.part.weightKg ?? 0) > p.payloadKg) {
+  // Unknown weight fails CLOSED: never load an unweighed part onto a payload-
+  // limited autonomous vehicle on the optimistic assumption that it is light.
+  if (request.part.weightKg == null) {
+    return { providerId: p.id, kind: p.kind, feasible: false, reason: "Weight unknown — autonomy not cleared" };
+  }
+  if (request.part.weightKg > p.payloadKg) {
     return { providerId: p.id, kind: p.kind, feasible: false, reason: `Exceeds ${p.payloadKg} kg payload` };
   }
   const eta = new Date(now.getTime() + (km / p.speedKmh) * 3_600_000);

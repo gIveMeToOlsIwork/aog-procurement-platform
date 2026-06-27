@@ -25,7 +25,10 @@ const SEA = { lat: 47.45, lng: -122.31 }; // ~370 km from HUB — beyond EV + dr
 const NEAR = { lat: 47.6, lng: -116.9 }; // ~37 km from HUB — within EV + drone range, approved
 const OUTSIDE = { lat: 47.6, lng: -115.9 }; // ~113 km, within range but outside any approved region
 
-function req(destination = SEA, weightKg?: number): DispatchRequest {
+// Default to a light, KNOWN weight so tests that aren't about weight clear the
+// autonomy payload gate (autonomy now fails closed on unknown weight); the
+// weight/hazmat tests override part.weightKg / part.hazmat explicitly.
+function req(destination = SEA, weightKg: number | undefined = 2): DispatchRequest {
   return {
     origin: HUB,
     destination,
@@ -116,6 +119,30 @@ test("drone rejects an over-payload part while the EV still carries it", async (
   assert.equal(drone?.feasible, false);
   assert.match(drone?.reason ?? "", /payload/);
   assert.equal(ev?.feasible, true);
+});
+
+test("dangerous goods bar the autonomous modes; human-attended ground still serves", async () => {
+  const r = req(NEAR);
+  const dg = { ...r, part: { ...r.part, hazmat: true } };
+  const { quotes } = await route(DEFAULT_PROVIDERS, dg);
+  const drone = quotes.find((q) => q.kind === "drone");
+  const ev = quotes.find((q) => q.kind === "autonomous_ev");
+  const courier = quotes.find((q) => q.kind === "manual_courier");
+  assert.equal(drone?.feasible, false);
+  assert.equal(ev?.feasible, false);
+  assert.match(ev?.reason ?? "", /[Dd]angerous goods/);
+  assert.equal(courier?.feasible, true, "a human-attended ground courier still carries DG");
+});
+
+test("autonomy fails CLOSED on unknown weight — never assumes a part is light", async () => {
+  const r = req(NEAR);
+  const unweighed = { ...r, part: { ...r.part, weightKg: undefined } };
+  const { quotes } = await route(DEFAULT_PROVIDERS, unweighed);
+  const ev = quotes.find((q) => q.kind === "autonomous_ev");
+  const drone = quotes.find((q) => q.kind === "drone");
+  assert.equal(ev?.feasible, false);
+  assert.equal(drone?.feasible, false);
+  assert.match(ev?.reason ?? "", /[Ww]eight unknown/);
 });
 
 test("constructor-injected regions gate routes: no approvals → nothing flies", async () => {

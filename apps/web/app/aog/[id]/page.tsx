@@ -134,7 +134,13 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
       origin: ORIGIN_HUB,
       destination: { lat: event.base.lat ?? ORIGIN_HUB.lat, lng: event.base.lng ?? ORIGIN_HUB.lng },
       neededBy: new Date(event.declaredAt.getTime() + 24 * 3_600_000),
-      part: { partNumber: req.part.partNumber, quantity: req.quantity, condition: "NEW" },
+      part: {
+        partNumber: req.part.partNumber,
+        quantity: req.quantity,
+        condition: "NEW",
+        weightKg: req.part.weightKg ?? undefined,
+        hazmat: req.part.hazmat,
+      },
     };
     routing = await route(DEFAULT_PROVIDERS, request);
   }

@@ -41,4 +41,11 @@ export interface PartShipmentSpec {
   certRef?: string;
   /** Approximate weight (kg) — gates which providers (e.g. drone payload) qualify. */
   weightKg?: number;
+  /**
+   * Dangerous goods? Bars the unattended autonomous modes (drone, autonomous
+   * EV): a drone cannot carry DG, and an autonomous vehicle has no human
+   * custodian to manage a DG incident. Human-attended ground (courier, hot-shot)
+   * and cargo charter remain available.
+   */
+  hazmat?: boolean;
 }
