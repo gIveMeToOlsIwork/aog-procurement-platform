@@ -128,10 +128,12 @@ test("dangerous goods bar the autonomous modes; human-attended ground still serv
   const drone = quotes.find((q) => q.kind === "drone");
   const ev = quotes.find((q) => q.kind === "autonomous_ev");
   const courier = quotes.find((q) => q.kind === "manual_courier");
+  const charter = quotes.find((q) => q.kind === "dedicated_flight");
   assert.equal(drone?.feasible, false);
   assert.equal(ev?.feasible, false);
   assert.match(ev?.reason ?? "", /[Dd]angerous goods/);
   assert.equal(courier?.feasible, true, "a human-attended ground courier still carries DG");
+  assert.equal(charter?.feasible, true, "a cargo charter still carries DG");
 });
 
 test("autonomy fails CLOSED on unknown weight — never assumes a part is light", async () => {

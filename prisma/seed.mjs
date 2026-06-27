@@ -459,11 +459,13 @@ async function main() {
 
   // Two LIVE events parked at the dispatch-routing stage (PO ORDERED, not yet
   // dispatched) so the Phase-5 logistics gating is visible in the AOG detail
-  // page's provider quotes: the 64 kg gearbox busts both autonomy payloads, and
-  // the Class 9 lithium battery is barred from the autonomous modes — both force
-  // the "hard turn" onto a human-attended ground mode or a cargo charter.
+  // page's provider quotes: the 64 kg gearbox exceeds the autonomous-EV payload
+  // (the drone is separately beyond range), and the Class 9 lithium battery is
+  // barred from the autonomous modes — both force the "hard turn" onto a
+  // human-attended ground mode or a cargo charter. Gearbox priced as an exchange
+  // unit so the big-ticket line doesn't dwarf the rest of the spend analytics.
   const heavyAog = await aog(acEat, eat, "AOG", "MEL 63-01 main gearbox input module", daysAgo(0), "SOURCING");
-  await procure({ part: gearbox, supplier: oem, totalPrice: 242000, status: "ORDERED", aogEvent: heavyAog });
+  await procure({ part: gearbox, supplier: oem, totalPrice: 58000, status: "ORDERED", aogEvent: heavyAog });
   const dgAog = await aog(acYak, yak, "CRITICAL", "MEL 24-30 main battery (Li-ion)", daysAgo(0), "SOURCING");
   await procure({ part: battery, supplier: dist, totalPrice: 8200, status: "ORDERED", aogEvent: dgAog });
 
