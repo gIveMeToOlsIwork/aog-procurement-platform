@@ -38,6 +38,34 @@ const STEPS = [
   "Resolved",
 ] as const;
 
+/** A labelled spec value for the Part overview card. */
+function Spec({ label, value, tone }: { label: string; value: string; tone?: string }) {
+  return (
+    <div style={{ minWidth: 92 }}>
+      <div className="stat-label">{label}</div>
+      <div style={{ fontWeight: 600, color: tone }}>{value}</div>
+    </div>
+  );
+}
+
+/**
+ * Broker hand-off: deep-link a quote out to the marketplace it came from,
+ * filtered to the part number. Internal stock has no external listing (we'd be
+ * sourcing from our own shelves), so it returns null. The platform brokers the
+ * decision; the purchase is completed on the vendor's site.
+ */
+function vendorSearchUrl(source: string, partNumber: string): string | null {
+  const pn = encodeURIComponent(partNumber);
+  switch (source) {
+    case "ils_network":
+      return `https://www.ilsmart.com/Customer/PartSearch.aspx?searchType=Parts&partNumber=${pn}`;
+    case "partsbase":
+      return `https://www.partsbase.com/search?partNumber=${pn}`;
+    default:
+      return null;
+  }
+}
+
 export default async function AogDetail({ params }: { params: Promise<{ id: string }> }) {
   // Real access control — middleware only checks cookie presence (see lib/auth.ts).
   const viewer = await requireUser();
@@ -51,7 +79,7 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
       declaredBy: true,
       requisitions: {
         include: {
-          part: true,
+          part: { include: { stockItems: { include: { base: true } } } },
           rfqs: { orderBy: { createdAt: "desc" }, include: { quotes: { include: { supplier: true } } } },
           pos: { orderBy: { createdAt: "desc" }, include: { supplier: true, receipt: true, dispatch: true } },
         },
@@ -114,6 +142,16 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
   const custody: CustodyEntry[] = parseCustody(dispatch?.custodyLog);
   // SLA verdict for the in-flight/delivered leg (null when no promise was made).
   const sla = dispatch ? slaVerdict(dispatch.promisedBy, dispatch.deliveredAt, dispatch.etaAt) : null;
+
+  // Part overview: on-hand by base (excludes AR — not installable as-is).
+  const partOnHand = req
+    ? Array.from(
+        (req.part.stockItems ?? []).reduce((m, si) => {
+          if (si.condition !== "AR") m.set(si.base.code, (m.get(si.base.code) ?? 0) + si.quantity);
+          return m;
+        }, new Map<string, number>()),
+      )
+    : [];
 
   return (
     <>
@@ -197,6 +235,85 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
         </div>
       )}
 
+      {/* Part overview — the part in context before sourcing (after declare). */}
+      {req && (
+        <div className="card">
+          <div className="row between">
+            <strong>Part overview</strong>
+            <span className="small muted">{req.part.ataChapter ?? "ATA —"}</span>
+          </div>
+          <div className="small muted" style={{ marginTop: 4 }}>
+            {req.part.partNumber} · {req.part.description} · {req.part.manufacturer}
+          </div>
+
+          {req.part.supersededByPn && (
+            <div
+              className="small"
+              style={{
+                marginTop: 10,
+                padding: "8px 12px",
+                borderRadius: 8,
+                border: "1px solid var(--warn)",
+                color: "var(--warn)",
+              }}
+            >
+              ⚠ Superseded by <strong>{req.part.supersededByPn}</strong> — verify the current part
+              against the IPC / service bulletin before sourcing. (The requisition is not
+              auto-changed.)
+            </div>
+          )}
+
+          <div className="row" style={{ gap: 18, marginTop: 12, flexWrap: "wrap" }}>
+            <Spec label="Weight" value={req.part.weightKg != null ? `${req.part.weightKg} kg` : "—"} />
+            <Spec
+              label="Hazmat"
+              value={
+                req.part.hazmat
+                  ? [req.part.hazmatClass, req.part.unNumber].filter(Boolean).join(" · ") || "Yes"
+                  : "No"
+              }
+              tone={req.part.hazmat ? "var(--aog)" : undefined}
+            />
+            <Spec
+              label="Shelf life"
+              value={req.part.shelfLifeDays != null ? `${req.part.shelfLifeDays} d` : "—"}
+            />
+            <Spec
+              label="Life limit"
+              value={
+                [
+                  req.part.lifeLimitHours != null
+                    ? `${req.part.lifeLimitHours.toLocaleString()} FH`
+                    : null,
+                  req.part.lifeLimitCycles != null
+                    ? `${req.part.lifeLimitCycles.toLocaleString()} cyc`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" / ") || "—"
+              }
+            />
+            <Spec label="Dimensions" value={req.part.dimensions ?? "—"} />
+            <Spec label="Material" value={req.part.material ?? "—"} />
+          </div>
+
+          {(req.part.nhaPn || req.part.nhaName) && (
+            <div className="small muted" style={{ marginTop: 12 }}>
+              Next-higher assembly: {req.part.nhaName ?? ""}
+              {req.part.nhaPn ? ` (${req.part.nhaPn})` : ""} — a single part swap may not return the
+              aircraft to service; the NHA frames the work scope.
+            </div>
+          )}
+
+          <div className="small muted" style={{ marginTop: 6 }}>
+            On hand:{" "}
+            {partOnHand.length
+              ? partOnHand.map(([code, q]) => `${q} @ ${code}`).join(" · ")
+              : "none in network — must be sourced"}
+          </div>
+        </div>
+      )}
+
       {/* Step: request quotes */}
       {!latestRfq && (
         <div className="card">
@@ -245,7 +362,21 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
                         </>
                       )}
                     </td>
-                    <td className="small muted">{QUOTE_SOURCE_LABELS[q.source] ?? q.source}</td>
+                    <td className="small muted">
+                      {QUOTE_SOURCE_LABELS[q.source] ?? q.source}
+                      {req && vendorSearchUrl(q.source, req.part.partNumber) && (
+                        <>
+                          {" · "}
+                          <a
+                            href={vendorSearchUrl(q.source, req.part.partNumber)!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            view ↗
+                          </a>
+                        </>
+                      )}
+                    </td>
                     <td>{CONDITION_LABELS[q.condition as keyof typeof CONDITION_LABELS] ?? q.condition}</td>
                     <td>{q.certOffered ? CERT_LABELS[q.certOffered as keyof typeof CERT_LABELS] : "—"}</td>
                     <td>{q.leadTimeHours}h</td>

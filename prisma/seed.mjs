@@ -176,6 +176,14 @@ async function main() {
       serialized: true,
       leadTimeDays: 6,
       serviceLevel: 0.98, // grounding part — rarely tolerate a stockout
+      weightKg: 2.4,
+      lifeLimitHours: 3600,
+      lifeLimitCycles: 30000,
+      supersededByPn: "H135-TR-PITCHLINK-B", // PN evolution via service bulletin
+      nhaPn: "H135-TR-HUB",
+      nhaName: "Tail-rotor hub assembly",
+      dimensions: "180 × 40 × 40 mm",
+      material: "Aluminium alloy body, steel rod-ends",
     },
   });
   const filter = await prisma.part.create({
@@ -190,6 +198,11 @@ async function main() {
       serviceLevel: 0.9,
       orderCost: 25, // fixed cost per replenishment order → EOQ batch
       holdingCostPerYear: 30, // annual holding cost per unit → EOQ batch
+      weightKg: 0.4,
+      nhaPn: "H135-HYD-MANIFOLD",
+      nhaName: "Hydraulic manifold",
+      dimensions: "Ø90 × 120 mm",
+      material: "Stainless mesh / cellulose element",
     },
   });
   // A third routine part kept for spend-category variety (ATA 33 lighting).
@@ -204,6 +217,50 @@ async function main() {
       serviceLevel: 0.9,
       orderCost: 15,
       holdingCostPerYear: 18,
+      weightKg: 0.6,
+      dimensions: "Ø75 × 55 mm",
+      material: "Polycarbonate lens, aluminium base",
+    },
+  });
+
+  // Hazmat + heavy demo parts (Part overview + Phase-5 logistics gating): a
+  // lithium main battery (Class 9 dangerous goods → no autonomous/air modes)
+  // and a main-gearbox module (heavy enough to exceed both autonomy payloads).
+  await prisma.part.create({
+    data: {
+      partNumber: "GEN-ELEC-BATT-LI",
+      description: "Main ship battery (lithium-ion)",
+      manufacturer: "Concorde Battery",
+      ataChapter: "24 - Electrical Power",
+      serialized: true,
+      shelfLifeDays: 1095,
+      leadTimeDays: 5,
+      serviceLevel: 0.95,
+      weightKg: 13.5,
+      hazmat: true,
+      hazmatClass: "Class 9",
+      unNumber: "UN3480",
+      nhaPn: "H135-ELEC-BATTBAY",
+      nhaName: "Battery bay",
+      dimensions: "250 × 200 × 180 mm",
+      material: "Lithium-ion cells, steel case",
+    },
+  });
+  await prisma.part.create({
+    data: {
+      partNumber: "H135-MGB-INPUT",
+      description: "Main gearbox input module",
+      manufacturer: "Airbus Helicopters",
+      ataChapter: "63 - Main Rotor Drive",
+      serialized: true,
+      leadTimeDays: 12,
+      serviceLevel: 0.99,
+      weightKg: 64,
+      lifeLimitHours: 6000, // time between overhaul
+      nhaPn: "H135-MGB",
+      nhaName: "Main gearbox assembly",
+      dimensions: "520 × 380 × 410 mm",
+      material: "Magnesium alloy housing, steel gears",
     },
   });
 
@@ -381,6 +438,24 @@ async function main() {
   await procure({ part: filter, qty: 10, supplier: dist, totalPrice: 4300, status: "RECEIVED", base: sea });
   await procure({ part: filter, qty: 6, supplier: dist, totalPrice: 2600, status: "ORDERED", base: yak });
   await procure({ part: lamp, qty: 4, supplier: dist, totalPrice: 1800, status: "RECEIVED", base: eat });
+
+  // --- One LIVE event left at the SOURCING stage so the quote step is visible
+  // in the demo (every historical event above jumps straight to a PO). The
+  // rotor pitch-link shows the Part overview card with its supersession warning;
+  // the three quotes mix our own stock with two external AOG marketplaces, so
+  // the cert column and the broker "view on vendor ↗" hand-off render by default.
+  const liveAog = await aog(acSea, sea, "AOG", "MEL 65-10 tail-rotor pitch link", daysAgo(0), "SOURCING");
+  const liveReq = await prisma.requisition.create({
+    data: { partId: rotor.id, quantity: 1, status: "QUOTING", aogEventId: liveAog.id },
+  });
+  const liveRfq = await prisma.rfq.create({ data: { requisitionId: liveReq.id } });
+  await prisma.quote.createMany({
+    data: [
+      { rfqId: liveRfq.id, supplierId: oem.id, source: "internal", unitPrice: 15200, condition: "NEW", leadTimeHours: 36, certOffered: "FAA_8130_3" },
+      { rfqId: liveRfq.id, supplierId: dist.id, source: "ils_network", unitPrice: 13950, condition: "SV", leadTimeHours: 14, certOffered: "EASA_FORM_1" },
+      { rfqId: liveRfq.id, supplierId: broker.id, source: "partsbase", unitPrice: 12600, condition: "OH", leadTimeHours: 8, certOffered: "OEM_COC" },
+    ],
+  });
 
   // ===========================================================================
   // DISPATCH LEGS — ≥8 completed deliveries across ALL FIVE providers. Each leg

@@ -103,6 +103,24 @@ model Part {
   orderCost          Float? // fixed cost of placing one replenishment order (EOQ batch)
   holdingCostPerYear Float? // annual holding cost per unit (EOQ batch)
 
+  // --- Part spec / IPC-style context (the "Part overview" step) -------------
+  // Surfaced before sourcing so an AMT sees the part in context. weightKg and
+  // hazmat are load-bearing for logistics (they gate autonomy + shipping mode
+  // in dispatch); supersededByPn is shown-and-warned, never auto-redirected;
+  // nha* is the immediate next-higher assembly; lifeLimit* are hard hours/cycles
+  // limits (distinct from the calendar shelfLifeDays above).
+  weightKg        Float?
+  hazmat          Boolean @default(false)
+  hazmatClass     String? // e.g. "Class 9"
+  unNumber        String? // e.g. "UN3480"
+  supersededByPn  String? // current PN that replaces this one (show + warn)
+  nhaPn           String? // immediate next-higher assembly part number
+  nhaName         String? // ...and its description
+  lifeLimitHours  Int? // hard life limit in flight hours (life-limited parts)
+  lifeLimitCycles Int? // hard life limit in cycles
+  dimensions      String? // free-form, e.g. "180 × 40 × 40 mm"
+  material        String?
+
   stockItems   StockItem[]
   requisitions Requisition[]
   consumption  ConsumptionEvent[]
