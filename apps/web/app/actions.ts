@@ -317,16 +317,20 @@ export async function resolveEvent(formData: FormData) {
 /**
  * Step the procurement workflow BACK one completed step — an undo for the
  * forward chain (wrong quote picked, wrong provider dispatched, resolved too
- * early). Reverts only the single furthest-forward step and its side effects,
- * in reverse dependency order (children before parents), so it can be clicked
- * repeatedly to walk all the way back to the open requisition.
+ * early). It reverses only the single furthest-forward artifact, then RECOMPUTES
+ * the derived AogEvent/Requisition statuses from whatever remains — so it walks
+ * cleanly back to the open requisition for BOTH the app-created chain and the
+ * seed's shapes (the seed builds a PO with no Rfq, and some with no dispatch;
+ * hard-coding the forward-path statuses stranded those in an inconsistent state).
  *
- * Chain of custody is append-only for auditability, so an over-advanced shipment
- * is reset to its initial dispatch entry rather than history being rewritten
- * piecemeal. Un-approving is authority-sensitive — kept at requireUser for the
- * demo, but production would role-gate that reversal. The ERP mirror is
- * detection-only (and gated here), so a reverted PO/receipt just surfaces as
- * drift/missing on the next reconcile, never as corruption.
+ * Runs in a transaction (atomic multi-write) with idempotent deleteMany deletes,
+ * so a double-submit can't half-revert or 500 on an already-removed row. Chain
+ * of custody is append-only, so an over-advanced shipment resets to its dispatch
+ * entry (clearing deliveredAt/etaAt so SLA no longer counts it delivered).
+ * Un-approving is authority-sensitive — kept at requireUser for the demo (so a
+ * procurement user can fully walk an event back), but production would role-gate
+ * that reversal. The ERP mirror is detection-only + gated, so a reverted
+ * PO/receipt just surfaces as drift/missing on reconcile, never as corruption.
  */
 export async function stepBackEvent(formData: FormData) {
   await requireUser();
@@ -349,53 +353,75 @@ export async function stepBackEvent(formData: FormData) {
   const dispatch = po?.dispatch;
   const receipt = po?.receipt;
 
-  if (event.status === "RESOLVED") {
-    // Un-resolve: reopen the closed event.
-    await prisma.aogEvent.update({
-      where: { id: eventId },
-      data: { status: "PART_RECEIVED", resolvedAt: null },
-    });
-  } else if (receipt && po && req) {
-    // Un-receive: drop the goods receipt (and its cert capture), reopen the PO.
-    await prisma.goodsReceipt.delete({ where: { id: receipt.id } });
-    await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "ORDERED" } });
-    await prisma.requisition.update({ where: { id: req.id }, data: { status: "ORDERED" } });
-    await prisma.aogEvent.update({ where: { id: eventId }, data: { status: "IN_TRANSIT" } });
-  } else if (dispatch) {
-    const status = fromDbToken(dispatch.status);
-    if (status === "delivered" || status === "in_transit") {
-      // Un-advance: reset the shipment to its initial dispatched hop.
-      const custody = parseCustody(dispatch.custodyLog);
-      await prisma.dispatchJob.update({
-        where: { id: dispatch.id },
-        data: { status: toDbToken("dispatched"), custodyLog: JSON.stringify(custody.slice(0, 1)) },
-      });
+  // What SURVIVES the revert — the derived event/req statuses are recomputed from
+  // these, so both the app and the seed (no-Rfq / no-dispatch) shapes stay valid.
+  let remRfq = !!rfq;
+  let remPo = !!po;
+  let remDispatch = !!dispatch;
+  let remReceipt = !!receipt;
+
+  await prisma.$transaction(async (tx) => {
+    if (event.status === "RESOLVED") {
+      // un-resolve: nothing deleted; every artifact remains.
+    } else if (receipt && po) {
+      // un-receive: drop the goods receipt (+ its cert), reopen the PO.
+      await tx.goodsReceipt.deleteMany({ where: { id: receipt.id } });
+      await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "ORDERED" } });
+      remReceipt = false;
+    } else if (dispatch) {
+      if (fromDbToken(dispatch.status) === "delivered") {
+        // un-deliver: reset the shipment to its initial dispatched hop; clear the
+        // delivery/eta so a reset leg isn't still counted delivered by SLA.
+        const custody = parseCustody(dispatch.custodyLog);
+        await tx.dispatchJob.update({
+          where: { id: dispatch.id },
+          data: {
+            status: toDbToken("dispatched"),
+            custodyLog: JSON.stringify(custody.slice(0, 1)),
+            deliveredAt: null,
+            etaAt: null,
+          },
+        });
+      } else {
+        // un-dispatch (from dispatched or in_transit): remove the leg entirely.
+        await tx.dispatchJob.deleteMany({ where: { id: dispatch.id } });
+        remDispatch = false;
+      }
+    } else if (po) {
+      if (po.status === "ORDERED") {
+        // un-approve: back to pending approval, clear the approver of record.
+        await tx.purchaseOrder.update({
+          where: { id: po.id },
+          data: { status: "PENDING_APPROVAL", approvedById: null },
+        });
+      } else {
+        // un-select the quote: drop the PO.
+        await tx.purchaseOrder.deleteMany({ where: { id: po.id } });
+        remPo = false;
+      }
+    } else if (rfq) {
+      // un-request quotes: drop the RFQ and its quotes.
+      await tx.quote.deleteMany({ where: { rfqId: rfq.id } });
+      await tx.rfq.deleteMany({ where: { id: rfq.id } });
+      remRfq = false;
     } else {
-      // Un-dispatch: remove the leg entirely — the part is no longer moving.
-      await prisma.dispatchJob.delete({ where: { id: dispatch.id } });
-      await prisma.aogEvent.update({ where: { id: eventId }, data: { status: "SOURCING" } });
+      return; // only "Declared" remains — nothing to step back.
     }
-  } else if (po && req) {
-    if (po.status === "ORDERED") {
-      // Un-approve: back to pending approval, clear the approver of record.
-      await prisma.purchaseOrder.update({
-        where: { id: po.id },
-        data: { status: "PENDING_APPROVAL", approvedById: null },
-      });
-    } else {
-      // Un-select the quote: drop the PO, requisition returns to quoting.
-      await prisma.purchaseOrder.delete({ where: { id: po.id } });
-      await prisma.requisition.update({ where: { id: req.id }, data: { status: "QUOTING" } });
+
+    // Recompute the derived statuses from what REMAINS (never left forward-hardcoded).
+    const eventStatus = remReceipt
+      ? "PART_RECEIVED"
+      : remDispatch
+        ? "IN_TRANSIT"
+        : remPo || remRfq
+          ? "SOURCING"
+          : "OPEN";
+    await tx.aogEvent.update({ where: { id: eventId }, data: { status: eventStatus, resolvedAt: null } });
+    if (req) {
+      const reqStatus = remReceipt ? "FULFILLED" : remPo ? "ORDERED" : remRfq ? "QUOTING" : "OPEN";
+      await tx.requisition.update({ where: { id: req.id }, data: { status: reqStatus } });
     }
-  } else if (rfq && req) {
-    // Un-request quotes: drop the RFQ and its quotes, back to the open req.
-    await prisma.quote.deleteMany({ where: { rfqId: rfq.id } });
-    await prisma.rfq.delete({ where: { id: rfq.id } });
-    await prisma.requisition.update({ where: { id: req.id }, data: { status: "OPEN" } });
-    await prisma.aogEvent.update({ where: { id: eventId }, data: { status: "OPEN" } });
-  }
-  // else: only "Declared" remains — nothing to step back (cancelling the event
-  // would be a separate, deliberate action).
+  });
 
   revalidatePath(`/aog/${eventId}`);
 }

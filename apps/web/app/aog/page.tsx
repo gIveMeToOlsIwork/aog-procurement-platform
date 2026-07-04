@@ -168,7 +168,9 @@ export default async function AogEvents({
                     </td>
                     <td className="small">{e.base.name}</td>
                     <td className="small">{e.requisitions[0]?.part.partNumber ?? "—"}</td>
-                    <td className="small">{groundedFor(e.declaredAt, e.resolvedAt)}</td>
+                    <td className="small">
+                      {e.resolvedAt ? groundedFor(e.declaredAt, e.resolvedAt) : "—"}
+                    </td>
                     <td className="small muted">
                       {e.resolvedAt ? e.resolvedAt.toLocaleDateString() : "—"}
                     </td>
