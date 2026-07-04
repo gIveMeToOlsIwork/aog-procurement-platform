@@ -71,6 +71,9 @@ async function main() {
   // Wipe in FK-safe order so the seed is idempotent. Children before parents;
   // ConsumptionEvent (Phase 4) added to the chain; Session before User (auth).
   await prisma.session.deleteMany();
+  // ErpSyncRecord tracks outbound mirror state keyed by entityId; a reseed
+  // regenerates every entity id, so old records would dangle. Wipe them too.
+  await prisma.erpSyncRecord.deleteMany();
   await prisma.dispatchJob.deleteMany();
   await prisma.goodsReceipt.deleteMany();
   await prisma.purchaseOrder.deleteMany();
