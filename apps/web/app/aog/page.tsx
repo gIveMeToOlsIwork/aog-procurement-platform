@@ -144,27 +144,41 @@ export default async function AogEvents({
 
       {closed.length > 0 && (
         <>
-          <h2>Resolved</h2>
-          <div className="card">
+          <h2>Resolved &amp; closed ({closed.length})</h2>
+          <div className="card" style={{ padding: 0 }}>
             <table>
               <thead>
                 <tr>
                   <th>Aircraft</th>
                   <th>Base</th>
                   <th>Part</th>
+                  <th>Down time</th>
+                  <th>Resolved</th>
                   <th>Status</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
                 {closed.map((e) => (
                   <tr key={e.id}>
                     <td>
-                      <Link href={`/aog/${e.id}`}>{e.aircraft.tailNumber}</Link>
+                      <Link href={`/aog/${e.id}`}>
+                        <strong>{e.aircraft.tailNumber}</strong>
+                      </Link>
                     </td>
-                    <td>{e.base.name}</td>
-                    <td>{e.requisitions[0]?.part.partNumber ?? "—"}</td>
+                    <td className="small">{e.base.name}</td>
+                    <td className="small">{e.requisitions[0]?.part.partNumber ?? "—"}</td>
+                    <td className="small">{groundedFor(e.declaredAt, e.resolvedAt)}</td>
+                    <td className="small muted">
+                      {e.resolvedAt ? e.resolvedAt.toLocaleDateString() : "—"}
+                    </td>
                     <td>
                       <span className={`badge ${statusClass(e.status)}`}>{e.status}</span>
+                    </td>
+                    <td>
+                      <Link href={`/aog/${e.id}`} className="small">
+                        View →
+                      </Link>
                     </td>
                   </tr>
                 ))}

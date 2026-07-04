@@ -313,3 +313,89 @@ export async function resolveEvent(formData: FormData) {
   });
   revalidatePath(`/aog/${eventId}`);
 }
+
+/**
+ * Step the procurement workflow BACK one completed step — an undo for the
+ * forward chain (wrong quote picked, wrong provider dispatched, resolved too
+ * early). Reverts only the single furthest-forward step and its side effects,
+ * in reverse dependency order (children before parents), so it can be clicked
+ * repeatedly to walk all the way back to the open requisition.
+ *
+ * Chain of custody is append-only for auditability, so an over-advanced shipment
+ * is reset to its initial dispatch entry rather than history being rewritten
+ * piecemeal. Un-approving is authority-sensitive — kept at requireUser for the
+ * demo, but production would role-gate that reversal. The ERP mirror is
+ * detection-only (and gated here), so a reverted PO/receipt just surfaces as
+ * drift/missing on the next reconcile, never as corruption.
+ */
+export async function stepBackEvent(formData: FormData) {
+  await requireUser();
+  const eventId = str(formData, "eventId");
+
+  const event = await prisma.aogEvent.findUniqueOrThrow({
+    where: { id: eventId },
+    include: {
+      requisitions: {
+        include: {
+          rfqs: { orderBy: { createdAt: "desc" } },
+          pos: { orderBy: { createdAt: "desc" }, include: { receipt: true, dispatch: true } },
+        },
+      },
+    },
+  });
+  const req = event.requisitions[0];
+  const rfq = req?.rfqs[0];
+  const po = req?.pos[0];
+  const dispatch = po?.dispatch;
+  const receipt = po?.receipt;
+
+  if (event.status === "RESOLVED") {
+    // Un-resolve: reopen the closed event.
+    await prisma.aogEvent.update({
+      where: { id: eventId },
+      data: { status: "PART_RECEIVED", resolvedAt: null },
+    });
+  } else if (receipt && po && req) {
+    // Un-receive: drop the goods receipt (and its cert capture), reopen the PO.
+    await prisma.goodsReceipt.delete({ where: { id: receipt.id } });
+    await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "ORDERED" } });
+    await prisma.requisition.update({ where: { id: req.id }, data: { status: "ORDERED" } });
+    await prisma.aogEvent.update({ where: { id: eventId }, data: { status: "IN_TRANSIT" } });
+  } else if (dispatch) {
+    const status = fromDbToken(dispatch.status);
+    if (status === "delivered" || status === "in_transit") {
+      // Un-advance: reset the shipment to its initial dispatched hop.
+      const custody = parseCustody(dispatch.custodyLog);
+      await prisma.dispatchJob.update({
+        where: { id: dispatch.id },
+        data: { status: toDbToken("dispatched"), custodyLog: JSON.stringify(custody.slice(0, 1)) },
+      });
+    } else {
+      // Un-dispatch: remove the leg entirely — the part is no longer moving.
+      await prisma.dispatchJob.delete({ where: { id: dispatch.id } });
+      await prisma.aogEvent.update({ where: { id: eventId }, data: { status: "SOURCING" } });
+    }
+  } else if (po && req) {
+    if (po.status === "ORDERED") {
+      // Un-approve: back to pending approval, clear the approver of record.
+      await prisma.purchaseOrder.update({
+        where: { id: po.id },
+        data: { status: "PENDING_APPROVAL", approvedById: null },
+      });
+    } else {
+      // Un-select the quote: drop the PO, requisition returns to quoting.
+      await prisma.purchaseOrder.delete({ where: { id: po.id } });
+      await prisma.requisition.update({ where: { id: req.id }, data: { status: "QUOTING" } });
+    }
+  } else if (rfq && req) {
+    // Un-request quotes: drop the RFQ and its quotes, back to the open req.
+    await prisma.quote.deleteMany({ where: { rfqId: rfq.id } });
+    await prisma.rfq.delete({ where: { id: rfq.id } });
+    await prisma.requisition.update({ where: { id: req.id }, data: { status: "OPEN" } });
+    await prisma.aogEvent.update({ where: { id: eventId }, data: { status: "OPEN" } });
+  }
+  // else: only "Declared" remains — nothing to step back (cancelling the event
+  // would be a separate, deliberate action).
+
+  revalidatePath(`/aog/${eventId}`);
+}

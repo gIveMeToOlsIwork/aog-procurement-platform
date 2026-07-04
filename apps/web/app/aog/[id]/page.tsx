@@ -11,6 +11,7 @@ import {
   requestQuotes,
   resolveEvent,
   selectQuote,
+  stepBackEvent,
 } from "@/app/actions";
 import {
   CERT_LABELS,
@@ -126,6 +127,10 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
   } as const;
   const currentStep = STEPS.find((s) => !done[s]);
 
+  // Furthest-forward completed step — what "step back" (undo) will reverse.
+  const lastDone = [...STEPS].reverse().find((s) => done[s]);
+  const canStepBack = lastDone !== undefined && lastDone !== "Declared";
+
   // When the PO is approved but nothing is moving yet, ask the logistics router
   // which providers can deliver to this base — the Phase 1 dispatch decision.
   let routing: Awaited<ReturnType<typeof route>> | null = null;
@@ -230,6 +235,16 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
           </span>
         ))}
       </div>
+
+      {/* Undo the furthest-forward step — click repeatedly to walk the chain back. */}
+      {canStepBack && (
+        <form action={stepBackEvent} style={{ marginTop: 6 }}>
+          <input type="hidden" name="eventId" value={event.id} />
+          <SubmitButton className="secondary" pendingLabel="Reverting…">
+            ↩ Step back (undo: {lastDone})
+          </SubmitButton>
+        </form>
+      )}
 
       {req && (
         <div className="card">
