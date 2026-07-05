@@ -75,10 +75,42 @@ model Base {
 model Aircraft {
   id         String     @id @default(cuid())
   tailNumber String     @unique
-  type       String // e.g. "Airbus H135"
+  type       String // e.g. "Airbus H135" (brand + family; family drives effectivity)
+  // --- Configuration (drives part effectivity: which PN applies to THIS tail) --
+  serialNumber String? // MSN, genuine from the FAA registry (e.g. "1114")
+  msn          Int? // MSN parsed to an integer for effectivity range checks
+  model        String? // OEM model designation, e.g. "EC135 P2+" (from faaModel)
   base       Base       @relation(fields: [baseId], references: [id])
   baseId     String
   aogEvents  AogEvent[]
+  // Service bulletins / mods embodied on this airframe — the "mod status" half
+  // of effectivity (a post-SB part supersession applies only where embodied).
+  embodiedSbs AircraftServiceBulletin[]
+}
+
+// A service bulletin / modification. Embodiment on an airframe (below) changes
+// which part number is applicable for an affected position — the core of the
+// IPC "effectivity" question. Not an AD, though the shape is similar.
+model ServiceBulletin {
+  id          String                    @id @default(cuid())
+  ref         String                    @unique // e.g. "ASB-EC135-65A-012"
+  ataChapter  String? // e.g. "65 - Tail Rotor"
+  title       String
+  kind        String                    @default("mod") // mod | inspection | life-limit
+  issuedAt    DateTime                  @default(now())
+  embodiments AircraftServiceBulletin[]
+}
+
+// Join: which SBs are embodied on which airframe (with when).
+model AircraftServiceBulletin {
+  id                String          @id @default(cuid())
+  aircraft          Aircraft        @relation(fields: [aircraftId], references: [id])
+  aircraftId        String
+  serviceBulletin   ServiceBulletin @relation(fields: [serviceBulletinId], references: [id])
+  serviceBulletinId String
+  embodiedAt        DateTime        @default(now())
+
+  @@unique([aircraftId, serviceBulletinId])
 }
 
 // ---------------------------------------------------------------------------
@@ -120,6 +152,17 @@ model Part {
   lifeLimitCycles Int? // hard life limit in cycles
   dimensions      String? // free-form, e.g. "180 × 40 × 40 mm"
   material        String?
+
+  // --- Effectivity: which airframes this PN is applicable to -----------------
+  // Resolved against an aircraft's config (model family / MSN / embodied SBs) by
+  // @aog/core's resolveEffectivity. `supersedeTriggerSb` makes the supersession
+  // above CONDITIONAL: this PN is replaced by `supersededByPn` only where that
+  // SB is embodied (null trigger = unconditional supersession, as before).
+  appliesModel       String? // model family this PN is for, e.g. "H135" (null = any)
+  msnFrom            Int? // effective MSN range start (null = unbounded below)
+  msnTo              Int? // effective MSN range end (null = unbounded above)
+  supersedeTriggerSb String? // SB ref whose embodiment triggers the supersession
+  effectivityNote    String? // human, e.g. "H135 · MSN 0001-0500 · PRE ASB-65A-012"
 
   stockItems   StockItem[]
   requisitions Requisition[]

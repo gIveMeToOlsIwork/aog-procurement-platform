@@ -46,6 +46,11 @@ export * from "./analytics/types.ts";
 export * from "./analytics/spend.ts";
 export * from "./analytics/performance.ts";
 
+// Effectivity (Phase 5): does THIS part number apply to THIS airframe, given its
+// model / MSN / embodied service bulletins? The IPC's central question.
+export * from "./effectivity/types.ts";
+export * from "./effectivity/resolve.ts";
+
 // ERP system-of-record mirror (Phase 4): outbound, idempotent, hash-based sync
 // to an adopted ERP via the ErpConnector seam (ERPNext is the reference),
 // plus inbound reconciliation (detection only) via the optional ErpReader seam.

@@ -152,16 +152,50 @@ async function main() {
   // that base's AOG events below (same roles the old fixed trio played).
   const baseRotation = [sea, yak, eat];
   const anchorByBase = new Map();
+  const fleetRows = []; // { ac, type, msn } — for the effectivity SB embodiment below
   for (let i = 0; i < fleet.length; i++) {
     const base = baseRotation[i % baseRotation.length];
+    const item = fleet[i];
+    const msnInt = Number.parseInt(String(item.serial ?? ""), 10);
+    const msn = Number.isFinite(msnInt) ? msnInt : null;
     const ac = await prisma.aircraft.create({
-      data: { tailNumber: fleet[i].tailNumber, type: fleet[i].type, baseId: base.id },
+      data: {
+        tailNumber: item.tailNumber,
+        type: item.type,
+        baseId: base.id,
+        serialNumber: item.serial ?? null, // MSN, genuine from the FAA registry
+        msn, // parsed integer for effectivity range checks
+        model: item.faaModel ?? null, // OEM model designation
+      },
     });
+    fleetRows.push({ ac, type: item.type, msn });
     if (!anchorByBase.has(base.id)) anchorByBase.set(base.id, ac);
   }
   const acSea = anchorByBase.get(sea.id);
   const acYak = anchorByBase.get(yak.id);
   const acEat = anchorByBase.get(eat.id);
+
+  // ---------------------------------------------------------------------------
+  // Effectivity: a service bulletin whose embodiment changes which tail-rotor
+  // pitch-link PN is applicable, embodied on the NEWER H135 airframes (MSN >=
+  // 1000). The same failed part then resolves to a different PN across the H135
+  // fleet — the IPC "effectivity" problem, on genuine FAA-registry serials.
+  // ---------------------------------------------------------------------------
+  const sbPitchlink = await prisma.serviceBulletin.create({
+    data: {
+      ref: "ASB-EC135-65A-012",
+      ataChapter: "65 - Tail Rotor",
+      title: "Tail-rotor pitch-link — improved rod-end (mod)",
+      kind: "mod",
+    },
+  });
+  for (const { ac, type, msn } of fleetRows) {
+    if (/H135/.test(type ?? "") && msn != null && msn >= 1000) {
+      await prisma.aircraftServiceBulletin.create({
+        data: { aircraftId: ac.id, serviceBulletinId: sbPitchlink.id },
+      });
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Parts — Phase-4 replenishment policy fields drive the planning dashboard.
@@ -182,7 +216,10 @@ async function main() {
       weightKg: 2.4,
       lifeLimitHours: 3600,
       lifeLimitCycles: 30000,
-      supersededByPn: "H135-TR-PITCHLINK-B", // PN evolution via service bulletin
+      supersededByPn: "H135-TR-PITCHLINK-B", // PN evolution via service bulletin...
+      supersedeTriggerSb: "ASB-EC135-65A-012", // ...but only where the SB is embodied
+      appliesModel: "H135",
+      effectivityNote: "H135 · pitch link superseded by -B post ASB-EC135-65A-012",
       nhaPn: "H135-TR-HUB",
       nhaName: "Tail-rotor hub assembly",
       dimensions: "180 × 40 × 40 mm",
@@ -260,6 +297,8 @@ async function main() {
       serviceLevel: 0.99,
       weightKg: 64,
       lifeLimitHours: 6000, // time between overhaul
+      appliesModel: "H135",
+      effectivityNote: "H135 main-rotor drive",
       nhaPn: "H135-MGB",
       nhaName: "Main gearbox assembly",
       dimensions: "520 × 380 × 410 mm",
