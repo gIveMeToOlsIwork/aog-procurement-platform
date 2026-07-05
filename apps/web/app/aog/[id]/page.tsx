@@ -1,6 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { DEFAULT_PROVIDERS, rankQuotes, route, type DispatchRequest } from "@aog/core";
+import {
+  DEFAULT_PROVIDERS,
+  rankQuotes,
+  resolveEffectivity,
+  route,
+  type AircraftConfig,
+  type DispatchRequest,
+} from "@aog/core";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import {
@@ -75,7 +82,7 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
   const event = await prisma.aogEvent.findUnique({
     where: { id },
     include: {
-      aircraft: true,
+      aircraft: { include: { embodiedSbs: { include: { serviceBulletin: true } } } },
       base: true,
       declaredBy: true,
       requisitions: {
@@ -163,6 +170,26 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
         }, new Map<string, number>()),
       )
     : [];
+
+  // Effectivity — resolve the requisitioned part against THIS airframe's config
+  // (model family / MSN / embodied SBs). @aog/core owns the rules; we project.
+  const acEmbodied = event.aircraft.embodiedSbs.map((e) => e.serviceBulletin.ref);
+  const acConfig: AircraftConfig = {
+    model: event.aircraft.type.replace(/^(Airbus|Bell)\s+/i, "").trim(),
+    msn: event.aircraft.msn,
+    embodiedSbs: acEmbodied,
+  };
+  const effectivity = req
+    ? resolveEffectivity(acConfig, {
+        partNumber: req.part.partNumber,
+        appliesModel: req.part.appliesModel,
+        msnFrom: req.part.msnFrom,
+        msnTo: req.part.msnTo,
+        supersededByPn: req.part.supersededByPn,
+        supersedeTriggerSb: req.part.supersedeTriggerSb,
+        effectivityNote: req.part.effectivityNote,
+      })
+    : null;
 
   return (
     <>
@@ -267,20 +294,35 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
             {req.part.partNumber} · {req.part.description} · {req.part.manufacturer}
           </div>
 
-          {req.part.supersededByPn && (
+          {/* Effectivity — does this PN apply to THIS airframe (model / MSN / SBs)?
+              Config-aware: a conditional supersession only fires where its SB is
+              embodied, so the warning is right for this specific tail. */}
+          {effectivity && (
             <div
               className="small"
               style={{
                 marginTop: 10,
                 padding: "8px 12px",
                 borderRadius: 8,
-                border: "1px solid var(--warn)",
-                color: "var(--warn)",
+                border: `1px solid ${effectivity.applies ? "var(--border)" : "var(--warn)"}`,
+                color: effectivity.applies ? undefined : "var(--warn)",
               }}
             >
-              ⚠ Superseded by <strong>{req.part.supersededByPn}</strong> — verify the current part
-              against the IPC / service bulletin before sourcing. (The requisition is not
-              auto-changed.)
+              <div>
+                <strong>{effectivity.applies ? "✓ Effective" : "⚠ Not applicable"}</strong> for{" "}
+                {event.aircraft.tailNumber}
+                {event.aircraft.msn != null ? ` · MSN ${event.aircraft.msn}` : " · MSN unknown"}
+                {event.aircraft.model ? ` · ${event.aircraft.model}` : ""}
+                {acEmbodied.length > 0 ? ` · ${acEmbodied.join(", ")} embodied` : ""}
+                {!effectivity.applies && (
+                  <>
+                    {" "}
+                    — order <strong>{effectivity.applicablePn}</strong> for this airframe
+                    (requisition not auto-changed)
+                  </>
+                )}
+              </div>
+              <div style={{ marginTop: 4, opacity: 0.85 }}>{effectivity.reasons.join(" ")}</div>
             </div>
           )}
 
