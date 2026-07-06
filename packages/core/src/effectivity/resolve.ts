@@ -43,21 +43,31 @@ export function resolveEffectivity(
     }
   }
 
-  // 3. Supersession — unconditional, or triggered by an embodied SB.
-  const triggerEmbodied =
-    part.supersedeTriggerSb == null || ac.embodiedSbs.includes(part.supersedeTriggerSb);
-  const superseded = part.supersededByPn != null && triggerEmbodied;
-  if (superseded) {
-    const because = part.supersedeTriggerSb ? ` (post ${part.supersedeTriggerSb}, embodied)` : "";
-    reasons.push(`Superseded by ${part.supersededByPn}${because} — order the current PN.`);
-  } else if (part.supersededByPn != null && part.supersedeTriggerSb != null) {
-    // A conditional supersession that does NOT apply here is worth stating, so
-    // an AMT doesn't "helpfully" order the newer PN a pre-SB airframe can't take.
-    reasons.push(
-      `A supersession to ${part.supersededByPn} exists but applies only post ${part.supersedeTriggerSb} (not embodied here).`,
-    );
+  // 3. Supersession — only meaningful once the part is at least the right model.
+  //    A wrong-model part gets NO PN recommendation: its supersession is of the
+  //    same wrong family and would be just as inapplicable, so recommending it
+  //    would send an AMT after another part this airframe can't take.
+  let superseded = false;
+  if (modelOk) {
+    const triggerEmbodied =
+      part.supersedeTriggerSb == null || ac.embodiedSbs.includes(part.supersedeTriggerSb);
+    superseded = part.supersededByPn != null && triggerEmbodied;
+    if (superseded) {
+      const because = part.supersedeTriggerSb ? ` (post ${part.supersedeTriggerSb}, embodied)` : "";
+      reasons.push(`Superseded by ${part.supersededByPn}${because} — order the current PN.`);
+    } else if (part.supersededByPn != null && part.supersedeTriggerSb != null) {
+      // A conditional supersession that does NOT apply here is worth stating, so
+      // an AMT doesn't "helpfully" order the newer PN a pre-SB airframe can't take.
+      reasons.push(
+        `A supersession to ${part.supersededByPn} exists but applies only post ${part.supersedeTriggerSb} (not embodied here).`,
+      );
+    }
   }
 
+  // The PN to order for this airframe: the superseding PN when superseded, else
+  // the requested PN. When !applies AND applicablePn === requestedPn, there is
+  // no known alternative (out of effectivity) — the caller must not tell anyone
+  // to "order" it; check `applies` / `superseded` to distinguish the cases.
   const applicablePn = superseded ? part.supersededByPn! : part.partNumber;
   // The requested PN is the one to order only if it is in effectivity for this
   // model + MSN AND not superseded away for this airframe.

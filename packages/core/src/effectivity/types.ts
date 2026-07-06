@@ -32,7 +32,13 @@ export interface PartEffectivity {
 /** The resolver's verdict for one (airframe, part) pair. */
 export interface EffectivityVerdict {
   requestedPn: string;
-  /** The PN that actually applies to this airframe (== requested, or superseding). */
+  /**
+   * The PN to order for this airframe: the superseding PN when `superseded`,
+   * otherwise the requested PN. When `!applies` AND `applicablePn === requestedPn`
+   * there is NO known alternative (out of effectivity, no superseding PN on
+   * file) — do not present it as "order this"; only `superseded === true` makes
+   * `applicablePn` a genuine "order instead" recommendation.
+   */
   applicablePn: string;
   /** Is the requested PN the correct one to order for this airframe? */
   applies: boolean;

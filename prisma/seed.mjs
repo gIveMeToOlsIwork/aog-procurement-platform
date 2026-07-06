@@ -143,9 +143,11 @@ async function main() {
     fleet = JSON.parse(readFileSync(new URL("./data/real-fleet.json", import.meta.url))).aircraft;
   } catch {
     fleet = [
-      { tailNumber: "N911HM", type: "Airbus H135" },
-      { tailNumber: "N912HM", type: "Bell 429" },
-      { tailNumber: "N913HM", type: "Airbus H145" },
+      // Serials/models so effectivity works even without the real FAA fleet:
+      // N911HM (H135, MSN 1200 >= 1000) embodies the pitch-link SB.
+      { tailNumber: "N911HM", type: "Airbus H135", serial: "1200", faaModel: "EC135 P2+" },
+      { tailNumber: "N912HM", type: "Bell 429", serial: "0450", faaModel: "429" },
+      { tailNumber: "N913HM", type: "Airbus H145", serial: "20500", faaModel: "MBB-BK117 D-2" },
     ];
   }
   // Round-robin across bases; the first aircraft landing on each base anchors

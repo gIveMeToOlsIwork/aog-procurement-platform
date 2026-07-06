@@ -104,3 +104,50 @@ test("a clean, unrestricted part reports it applies", () => {
   assert.equal(v.applicablePn, "GEN-HYD-FILTER");
   assert.match(v.reasons.join(" "), /applicable to H135 MSN 1114/);
 });
+
+test("an out-of-model part offers NO alternative (applicablePn == requested), not a wrong-model supersession", () => {
+  const h145part: PartEffectivity = {
+    partNumber: "H145-PART",
+    appliesModel: "H145",
+    msnFrom: null,
+    msnTo: null,
+    supersededByPn: "H145-PART-B", // would be equally inapplicable on an H135
+    supersedeTriggerSb: null,
+    effectivityNote: null,
+  };
+  const v = resolveEffectivity({ model: "H135", msn: 100, embodiedSbs: [] }, h145part);
+  assert.equal(v.applies, false);
+  assert.equal(v.superseded, false, "a supersession is moot on the wrong model");
+  assert.equal(v.applicablePn, "H145-PART", "no alternative → applicablePn stays the requested PN");
+});
+
+test("an out-of-MSN part with no supersession offers no alternative", () => {
+  const part: PartEffectivity = {
+    partNumber: "X-EARLY",
+    appliesModel: "H135",
+    msnFrom: 1,
+    msnTo: 500,
+    supersededByPn: null,
+    supersedeTriggerSb: null,
+    effectivityNote: null,
+  };
+  const v = resolveEffectivity({ model: "H135", msn: 1114, embodiedSbs: [] }, part);
+  assert.equal(v.applies, false);
+  assert.equal(v.applicablePn, "X-EARLY");
+});
+
+test("MSN range bounds are inclusive", () => {
+  const p: PartEffectivity = {
+    partNumber: "P",
+    appliesModel: null,
+    msnFrom: 100,
+    msnTo: 200,
+    supersededByPn: null,
+    supersedeTriggerSb: null,
+    effectivityNote: null,
+  };
+  assert.equal(resolveEffectivity({ model: "H135", msn: 100, embodiedSbs: [] }, p).applies, true);
+  assert.equal(resolveEffectivity({ model: "H135", msn: 200, embodiedSbs: [] }, p).applies, true);
+  assert.equal(resolveEffectivity({ model: "H135", msn: 99, embodiedSbs: [] }, p).applies, false);
+  assert.equal(resolveEffectivity({ model: "H135", msn: 201, embodiedSbs: [] }, p).applies, false);
+});

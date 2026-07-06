@@ -175,7 +175,7 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
   // (model family / MSN / embodied SBs). @aog/core owns the rules; we project.
   const acEmbodied = event.aircraft.embodiedSbs.map((e) => e.serviceBulletin.ref);
   const acConfig: AircraftConfig = {
-    model: event.aircraft.type.replace(/^(Airbus|Bell)\s+/i, "").trim(),
+    model: event.aircraft.type.replace(/^\S+\s+/, "").trim(), // drop the manufacturer word -> family
     msn: event.aircraft.msn,
     embodiedSbs: acEmbodied,
   };
@@ -314,12 +314,15 @@ export default async function AogDetail({ params }: { params: Promise<{ id: stri
                 {event.aircraft.msn != null ? ` · MSN ${event.aircraft.msn}` : " · MSN unknown"}
                 {event.aircraft.model ? ` · ${event.aircraft.model}` : ""}
                 {acEmbodied.length > 0 ? ` · ${acEmbodied.join(", ")} embodied` : ""}
-                {!effectivity.applies && (
+                {!effectivity.applies && effectivity.applicablePn !== effectivity.requestedPn && (
                   <>
                     {" "}
                     — order <strong>{effectivity.applicablePn}</strong> for this airframe
                     (requisition not auto-changed)
                   </>
+                )}
+                {!effectivity.applies && effectivity.applicablePn === effectivity.requestedPn && (
+                  <> — verify against the IPC (no superseding PN on file for this airframe)</>
                 )}
               </div>
               <div style={{ marginTop: 4, opacity: 0.85 }}>{effectivity.reasons.join(" ")}</div>
